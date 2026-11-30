@@ -75,16 +75,22 @@ class InductiveEncoder:
 
     def __init__(self, dim: int, q: int = 2, ngrams: Sequence[int] = (1, 2, 3),
                  n_features: int = 4096, hidden: int = 64, seed: int = 0,
-                 morph: bool = False):
+                 morph: bool = False, semantic: str = "hash", vectors=None):
         if dim <= 0:
             raise ValueError("dim должен быть положительным")
+        if semantic not in ("hash", "glossvec"):
+            raise ValueError("semantic должен быть 'hash' или 'glossvec'")
         self.dim = int(dim)
         self.q = require_prime(q, name="q")      # база p-адики обязана быть простой
         self.ngrams = tuple(int(n) for n in ngrams)
         self.morph = bool(morph)
+        self.semantic = semantic
+        self.vectors = vectors                   # GlossVectors (для 'glossvec')
+        self.sem_dim = int(getattr(vectors, "dim", 0)) if semantic == "glossvec" else 0
         self.n_features = int(n_features)
+        in_dim = self.n_features + (self.sem_dim if self.sem_dim else self.n_features)
         rng = np.random.default_rng(seed)
-        self.W1 = rng.normal(scale=0.05, size=(2 * self.n_features, int(hidden)))
+        self.W1 = rng.normal(scale=0.05, size=(in_dim, int(hidden)))
         self.b1 = np.zeros(int(hidden))
         self.W2 = rng.normal(scale=0.05, size=(int(hidden), self.dim + 1))
         self.b2 = np.zeros(self.dim + 1)
@@ -101,12 +107,22 @@ class InductiveEncoder:
         return np.log((n + 1.0) / (df + 1.0)) + 1.0
 
     def _features(self, words, glosses=None) -> np.ndarray:
-        """[символьные n-граммы | семантические признаки глоссы] (глосса — нулями, если нет)."""
+        """[символьные n-граммы | семантика].
+
+        Семантика зависит от режима: ``"hash"`` — BoW глоссы слова (нулями, если глоссы нет);
+        ``"glossvec"`` — **дистрибутивный вектор слова** из корпуса глосс (``GlossVectors``),
+        доступный и без собственной глоссы слова (cold-start).
+        """
+        width = self.n_features + (self.sem_dim if self.sem_dim else self.n_features)
         rows = []
         for k, w in enumerate(words):
-            f = np.zeros(2 * self.n_features, dtype=np.float64)
+            f = np.zeros(width, dtype=np.float64)
             f[:self.n_features] = ngram_features(w, self.ngrams, self.n_features, morph=self.morph)
-            if glosses is not None:
+            if self.sem_dim and self.vectors is not None:
+                v = self.vectors.vector(w)
+                if v is not None and v.size == self.sem_dim:
+                    f[self.n_features:] = v
+            elif glosses is not None:
                 f[self.n_features:] = semantic_features(glosses[k], self.n_features, self.idf)
             rows.append(f)
         return np.stack(rows)
@@ -135,7 +151,7 @@ class InductiveEncoder:
 
         ``glosses`` — определения синсетов (семантический признак); ``None`` = только орфография.
         """
-        if glosses is not None:
+        if glosses is not None and not self.sem_dim:
             self.idf = self._idf(glosses)      # IDF по обучающим глоссам (частые слова теряют вес)
         X = self._features(words, glosses)
         Y = np.concatenate([np.asarray(theta_targets, dtype=float),

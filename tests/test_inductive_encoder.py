@@ -40,6 +40,27 @@ def test_ngram_features_morph_tokens():
     assert np.array_equal(b, ngram_features("cats-dog", (1, 2, 3), 512, morph=True))
 
 
+def test_glossvec_mode_uses_distributional_vectors():
+    """Режим 'glossvec': признаки = [n-граммы | вектор слова]; у отсутствующего слова — нули."""
+    from src.semantic_vectors import GlossVectors
+
+    corpus = ["a small domesticated carnivorous mammal with soft fur",
+              "a wild carnivorous mammal of the dog family hunting in packs",
+              "a large tawny cat of the genus panthera living in prides"]
+    gv = GlossVectors(n_components=3, seed=0).fit(corpus)
+    enc = InductiveEncoder(3, q=2, n_features=64, hidden=16, seed=0,
+                           semantic="glossvec", vectors=gv)
+    assert enc.sem_dim == gv.dim > 0
+    X = enc._features(["mammal", "zzzz"], None)
+    assert X.shape == (2, 64 + gv.dim)
+    assert np.any(X[0, 64:]) and not np.any(X[1, 64:])
+    enc.fit(["mammal", "cat"], np.array([[0.0, 0.0, 0.0], [0.0, 1.0, 0.0]]),
+            np.array([1.0, 1.0]), epochs=20, seed=0)
+    assert isinstance(enc.address("mammal"), tuple)
+    with pytest.raises(ValueError):
+        InductiveEncoder(3, q=2, semantic="nope")
+
+
 def test_semantic_features_and_gloss_fit():
     v = semantic_features("a small domesticated carnivorous mammal", 128)
     assert v.shape == (128,) and v.sum() == pytest.approx(1.0)

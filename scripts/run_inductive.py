@@ -78,6 +78,9 @@ def main() -> int:
     ap.add_argument("--split", choices=("node", "lemma"), default="node",
                     help="сплит по узлам (group, честно) или по леммам (утечка по узлу/глоссе)")
     ap.add_argument("--morph", action="store_true", help="морфологические токены (аффиксы/компаунды)")
+    ap.add_argument("--semantic", choices=("hash", "glossvec"), default="hash",
+                    help="hash: BoW глоссы слова; glossvec: дистрибутивный вектор из корпуса глосс")
+    ap.add_argument("--sem-components", type=int, default=48, help="размерность SVD-векторов")
     ap.add_argument("--seed", type=int, default=0)
     args = ap.parse_args()
 
@@ -132,13 +135,23 @@ def main() -> int:
     theta_t = np.stack([r[2] for r in train])
     level_t = np.array([r[3] for r in train])
 
+    train_glosses = [r[4] for r in train]
+    vectors = None
+    if args.semantic == "glossvec":
+        from src.semantic_vectors import GlossVectors
+
+        vectors = GlossVectors(n_components=args.sem_components, seed=args.seed).fit(train_glosses)
+
     enc_c = InductiveEncoder(dim, q=q, n_features=2048, hidden=64, seed=args.seed,
                              morph=args.morph)
     enc_c.fit(words, theta_t, level_t, epochs=args.epochs, lr=0.05, batch=1024, seed=args.seed)
     enc_s = InductiveEncoder(dim, q=q, n_features=2048, hidden=64, seed=args.seed,
-                             morph=args.morph)
-    enc_s.fit(words, theta_t, level_t, glosses=[r[4] for r in train],
+                             morph=args.morph, semantic=args.semantic, vectors=vectors)
+    enc_s.fit(words, theta_t, level_t,
+              glosses=None if vectors is not None else train_glosses,
               epochs=args.epochs, lr=0.05, batch=1024, seed=args.seed)
+    sem_dim = 0 if vectors is None else int(vectors.dim)
+    sem_cov = vectors.coverage([r[0] for r in test]) if vectors is not None else float("nan")
 
     def evaluate(data, enc, use_gloss):
         node_acc, cat_acc, n_cat = 0, 0, 0
@@ -188,6 +201,8 @@ def main() -> int:
         f"cat-acc(level {args.level})={tc_cat:.3f}  recall@5={tc_r5:.3f} recall@10={tc_r10:.3f}",
         f"[char+gloss] node-acc={ts_node:.3f} (macro {ts_macro:.3f})  "
         f"cat-acc(level {args.level})={ts_cat:.3f}  recall@5={ts_r5:.3f} recall@10={ts_r10:.3f}",
+        f"[semantic] mode={args.semantic} dim={sem_dim} coverage(test-слов)={sem_cov:.3f} "
+        f"(корпус — глоссы ТОЛЬКО train-узлов)",
         f"             dnode={ts_node - tc_node:+.3f}  dcat={ts_cat - tc_cat:+.3f}",
         f"[baseline] majority-category (level {args.level}) = {maj_acc:.3f} "
         f"({maj} на {n_cat_all} тест-узлах) — уровень «шанса» для cat-acc;",

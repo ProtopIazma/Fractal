@@ -246,7 +246,9 @@ python scripts\run_model_parallel.py --root animal --limit 1000 --k 3 --epochs 2
   Остановка — hold-out (`--val-frac`, `cost_val`); Γ_p: 95.6% → 0% (цена Δfit = +0.217).
 - **Индукция** (`--split node`, честно): cat-acc = 0.018 (char) / 0.006 (char+IDF-глосса), флаг
   `--morph` (аффиксы/компаунды) **не помогает** (0.000); `recall@10` = 1.7%/3.3% при случайном выборе
-  узла ≈ 0.1%, но тривиальный baseline категории — **0.321**. Выводы: (i) в `place()` добавлен флаг
+  узла ≈ 0.1%, но тривиальный baseline категории — **0.321**. Свои дистрибутивные векторы из глосс
+  (`--semantic glossvec`, TF-IDF+SVD, offline) дают `dcat=+0.000` при покрытии 16% ⇒ **in-repo
+  семантика не спасает**. Выводы: (i) в `place()` добавлен флаг
   `allow_inductive=False` (индукция помечается `confidence="low"`), (ii) **сначала точный lookup** по
   OMW/RU-OMW (`BerkovichModel.attach_multilingual`, нормализация `_`↔пробел), индукция — только
   fallback для слов без онтологической связи.
