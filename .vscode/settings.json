@@ -1,0 +1,37 @@
+{
+  // ---- Интерпретатор Python: локальная venv в корне проекта ----
+  "python.defaultInterpreterPath": "${workspaceFolder}\\.venv\\Scripts\\python.exe",
+  "python.terminal.activateEnvironment": true,
+
+  // ---- Анализ/импорты: `import src...` из корня проекта ----
+  "python.analysis.extraPaths": ["${workspaceFolder}"],
+  "python.analysis.typeCheckingMode": "basic",
+  "python.autoComplete.extraPaths": ["${workspaceFolder}"],
+
+  // ---- Тесты: pytest (см. pytest.ini) ----
+  "python.testing.unittestEnabled": false,
+  "python.testing.pytestEnabled": true,
+  "python.testing.pytestArgs": ["-q"],
+
+  // ---- Терминал: uv в этой папке (Dropbox) не умеет hardlink -> копирование ----
+  "terminal.integrated.env.windows": {
+    "UV_LINK_MODE": "copy",
+    "PYTHONUTF8": "1"
+  },
+  // Файл окружения (.env) — задаёт PYTHONUTF8=1 для терминала и отладки
+  "python.envFile": "${workspaceFolder}\\.env",
+
+  // ---- Мелкие удобства ----
+  "files.encoding": "utf8",
+  "files.trimTrailingWhitespace": true,
+  "files.insertFinalNewline": true,
+  "[python]": {
+    "editor.formatOnSave": false,
+    "editor.tabSize": 4
+  },
+  "files.exclude": {
+    "**/__pycache__": true,
+    "**/.pytest_cache": true,
+    "**/*.pyc": true
+  }
+}

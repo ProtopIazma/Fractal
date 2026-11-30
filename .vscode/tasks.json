@@ -1,0 +1,38 @@
+{
+  // Задачи (Terminal -> Run Task...). Используют интерпретатор из .venv.
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "pytest",
+      "type": "shell",
+      "command": "${command:python.interpreterPath}",
+      "args": ["-m", "pytest", "-q"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": []
+    },
+    {
+      "label": "train model (animal, 1000)",
+      "type": "shell",
+      "command": "${command:python.interpreterPath}",
+      "args": [
+        "scripts\\run_model.py",
+        "--mode", "train",
+        "--lang", "en",
+        "--root", "animal",
+        "--limit", "1000",
+        "--epochs", "8",
+        "--out", "models\\model_en"
+      ],
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": []
+    },
+    {
+      "label": "info model (models\\model_en)",
+      "type": "shell",
+      "command": "${command:python.interpreterPath}",
+      "args": ["scripts\\run_model.py", "--mode", "info", "--out", "models\\model_en"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": []
+    }
+  ]
+}

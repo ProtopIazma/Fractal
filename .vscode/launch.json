@@ -1,0 +1,56 @@
+{
+  // Конфигурации отладки (F5). Интерпретатор: .venv в корне проекта.
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "pytest: текущий файл",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "pytest",
+      "args": ["-q", "${file}"],
+      "console": "integratedTerminal",
+      "cwd": "${workspaceFolder}",
+      "justMyCode": false
+    },
+    {
+      "name": "pytest: все тесты",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "pytest",
+      "args": ["-q"],
+      "console": "integratedTerminal",
+      "cwd": "${workspaceFolder}",
+      "justMyCode": false
+    },
+    {
+      "name": "run_model: train (animal, 1000)",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}\\scripts\\run_model.py",
+      "args": ["--mode", "train", "--lang", "en", "--root", "animal", "--limit", "1000", "--epochs", "8", "--out", "models\\model_en"],
+      "console": "integratedTerminal",
+      "cwd": "${workspaceFolder}",
+      "justMyCode": false
+    },
+    {
+      "name": "run_model: classify (cat)",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}\\scripts\\run_model.py",
+      "args": ["--mode", "classify", "--out", "models\\model_en", "--word", "cat", "--level", "2"],
+      "console": "integratedTerminal",
+      "cwd": "${workspaceFolder}",
+      "justMyCode": false
+    },
+    {
+      "name": "run_model: place (kitten)",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}\\scripts\\run_model.py",
+      "args": ["--mode", "place", "--out", "models\\model_en", "--word", "kitten", "--level", "2"],
+      "console": "integratedTerminal",
+      "cwd": "${workspaceFolder}",
+      "justMyCode": false
+    }
+  ]
+}

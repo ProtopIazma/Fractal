@@ -1,0 +1,27 @@
+# Sources and checksums of the offline data set in app/data/
+# (vendored so the app works without network; originally fetched by scripts/fetch_*.py)
+
+WordNet (EN, nouns)
+  file:     data/wordnet/data.noun
+  sha256:   489f145e0f68877c0be5bd0eb4117adaaac52f38f6204eb8d85dbe2158b614cc
+  source:   nltk_data wordnet.zip  (Princeton WordNet License)
+  extra:    data/wordnet.zip  (archive; lets fetch_data.py run offline)
+
+RuWordNet (RU, nouns, SQLite)
+  file:     data/ruwordnet/ruwordnet.db
+  sha256:   8bf06a46df922a582f504986e0e0437095bd1d238caf2b5655dc8bed79d8a907
+  source:   github.com/avidale/python-ruwordnet  (CC BY)
+
+OMW-1.4 (25 languages, NO Russian)
+  file:     data/omw-1.4.zip
+  sha256:   3b941e664852f3297b6040236626065796a2aaf7d7f9eec8779a3beaa1096c2d
+  source:   nltk_data omw-1.4  (CC BY)
+
+RU-OMW (Russian lemmas for EN synsets)
+  file:     data/omw-ru.tab
+  sha256:   bdb2f68c2ba46ca89e131b6b3c5bd14fdbb2c2f00a9dc7cb1dd24e00f08c6751
+  source:   github.com/omwn/omw-data  (wns/wikt/wn-wikt-rus.tab, CC BY-SA)
+
+Scripts use these by default (ROOT = app/). Offline checks:
+  python scripts/run_model.py --mode train --root animal --limit 500 --epochs 2 --out models/_smoke
+  python scripts/run_stage4_omw.py --root animal --limit 500
