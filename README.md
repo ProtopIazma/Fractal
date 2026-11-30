@@ -210,6 +210,9 @@ python scripts\run_model_parallel.py --root animal --limit 1000 --k 3 --epochs 2
 
 ## 7. Результаты (сводка; подробно — в отчётах основного репозитория)
 
+> Полный свод протоколов, чисел и честных статусов утверждений — `docs/EVALUATION.md`;
+> критерий оценки link-prediction — `docs/K3_V2_CRITERION.md`.
+
 - **K3-v2 (frozen, EN; 5 сидов; `docs/K3_V2_CRITERION.md`)**: 1000 узлов, q=83. Честные пары
   **равной информации**:
   · (A) no-leak `berk_visib` 0.1265 vs `poincare` 0.0656 → dMRR=+0.061, CI95_low=+0.030 ⇒ **WEAK**
