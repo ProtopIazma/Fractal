@@ -263,9 +263,10 @@ python scripts\run_model_parallel.py --root animal --limit 1000 --k 3 --epochs 2
   дистанцию. Link-prediction MRR на held DAG-рёбрах: `random` 0.100, `poincare` 0.109,
   **`berk_tree` 0.155**, **`berk_dag` 0.305** ⇒ дерево-редукция теряет ~половину MRR — это
   **граница** метода, а не «DAG решён».
-- **MERU (DAG-конусы)**: на тех же рёбрах `meru(dag)` MRR=0.200 vs `poincare` 0.109 при **равной**
-  информации (видимые рёбра) — почти вдвое лучше; `berk_oracle` 0.273 — верхняя граница
-  (другая информация), напрямую не сравнимо.
+- **MERU (DAG-конусы)**: при **равной** информации `meru(dag)` MRR=0.200 vs `poincare` 0.109 (train);
+  на полном графе `meru_oracle` 0.4265 vs `berk_oracle` 0.2727 (**MERU сильнее Берковича**), а
+  `poincare_oracle` 0.8412 — **сильнее обоих** по ranking-MRR. Т.е. по MRR Беркович уступает
+  Poincaré/MERU; его преимущество — Spearman (см. выше).
 
 ## 8. Ограничения (честно)
 - no-leak режим — паритет/край с Poincaré; routing из видимого графа не помогает (был утечкой).

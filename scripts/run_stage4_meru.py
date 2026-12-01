@@ -6,9 +6,14 @@
 # ==============================================================================
 """Stage 4 — MERU-конусы (DAG) vs Poincaré vs Беркович: link-prediction на WordNet-подграфе.
 
-MERU обрабатывает частичный порядок (DAG) напрямую; сравниваем с Poincaré (по видимым
-рёбрам) и с Беркович-энкодером (онтология-как-цель, дерево). Оценка — link-prediction MRR
-на отложенных is-a рёбрах (кандидаты — уровень depth-1 по дереву).
+MERU обрабатывает частичный порядок (DAG) напрямую; сравниваем с Poincaré и Беркович-энкодером.
+Оценка — link-prediction MRR на отложенных is-a рёбрах (кандидаты — уровень depth-1 по дереву).
+
+ЧЕСТНОЕ сравнение — **только при равной информации** (см. docs/EVALUATION.md §5):
+  * train-рёбра: `meru(dag)` vs `poincare`;
+  * полный граф (oracle): `meru_oracle` vs `berk_oracle` vs `poincare_oracle`.
+`berk_oracle` обучается на **полном** графе, поэтому с `meru(dag)`/`poincare` (train) сравнивать
+его нельзя — именно для этого добавлены oracle-контрпартнёры.
 
 Пример:
     .\\.venv\\Scripts\\python.exe scripts\\run_stage4_meru.py --limit 1000 --epochs 40
@@ -119,6 +124,19 @@ def main() -> int:
     run("meru(dag)", mr.dist_fn())
     print(f"  (meru {time.time()-t0:.1f}s)")
 
+    # --- oracle-контрпартнёры: та же модель, но на ПОЛНОМ графе (равная информация с berk_oracle) ---
+    t0 = time.time()
+    pn_or = PoincareEmbedding(n, dim=dim, seed=args.seed)
+    pn_or.fit(dag_edges, negatives=10, epochs=args.epochs, lr=0.1, seed=args.seed)
+    run("poincare_ora", lambda i, j: pn_or.distance(int(i), int(j)))
+    print(f"  (poincare_oracle {time.time()-t0:.1f}s)")
+
+    t0 = time.time()
+    mr_or = MERUEmbedding(n, dim=dim, seed=args.seed)
+    mr_or.fit(dag_edges, negatives=10, epochs=max(args.epochs, 80), lr=0.05, seed=args.seed)
+    run("meru_oracle", mr_or.dist_fn())
+    print(f"  (meru_oracle {time.time()-t0:.1f}s)")
+
     iu = np.triu_indices(n, 1)
     pairs = np.stack([iu[0], iu[1]], axis=1)
     T = G[pairs[:, 0], pairs[:, 1]]
@@ -127,6 +145,17 @@ def main() -> int:
     enc.fit(pairs, T, epochs=args.epochs, lr=0.05, batch=2048, seed=args.seed)
     run("berk_oracle", enc.dist_fn())
     print(f"  (berk {time.time()-t0:.1f}s)")
+
+    fair = [
+        ("train-информация", "meru(dag)", "poincare"),
+        ("полный граф", "meru_oracle", "berk_oracle"),
+        ("полный граф", "meru_oracle", "poincare_ora"),
+    ]
+    verdicts = [f"[fair] {info:16s} {a:12s} {results[a][0]:.4f}  vs {b:12s} {results[b][0]:.4f}"
+                f"  (d={results[a][0]-results[b][0]:+.4f})"
+                for info, a, b in fair if a in results and b in results]
+    for ln in verdicts:
+        print(ln)
 
     out_dir = os.path.join(ROOT, "results", "stage4")
     os.makedirs(out_dir, exist_ok=True)
@@ -137,6 +166,7 @@ def main() -> int:
         fh.write(f"{'model':12s} {'MRR':>7s} {'H@1':>6s} {'H@10':>6s}\n")
         for name, (m, h1, h10) in results.items():
             fh.write(f"{name:12s} {m:7.4f} {h1:6.3f} {h10:6.3f}\n")
+        fh.write("\nСравнения только при равной информации:\n" + "\n".join(verdicts) + "\n")
     print(f"report -> {path}")
     return 0
 
