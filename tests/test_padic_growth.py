@@ -78,6 +78,23 @@ def _random_laminar(m, q, seed, depth=3):
     return node_sets, parent
 
 
+def test_per_leaf_ell_reduces_cost_and_mdl_penalizes():
+    """Пер-листовой 'мягкий остаток' (тип III) снижает стоимость; MDL-штраф его отключает."""
+    m = 4
+    D = np.array([[0.0, 0.5, 1.0, 1.0],
+                  [0.5, 0.0, 1.0, 1.0],
+                  [1.0, 1.0, 0.0, 0.5],
+                  [1.0, 1.0, 0.5, 0.0]])
+    _, hard = grow_tree(m, D, q=2, lam=0.0, max_nodes=3, seed=0)
+    _, soft = grow_tree(m, D, q=2, lam=0.0, max_nodes=3, seed=0, leaf_ell=None)
+    assert soft["n_ell"] >= 1 and soft["leaf_ell"] > 0.0
+    assert soft["cost_history"][-1] < hard["cost_history"][-1]
+    _, penal = grow_tree(m, D, q=2, lam=0.0, max_nodes=3, seed=0,
+                         leaf_ell=None, lam_ell=1e6)
+    assert penal["n_ell"] == 0                       # штраф делает остатки невыгодными
+    assert penal["cost_history"][-1] >= soft["cost_history"][-1]
+
+
 def test_dp_from_nodes_matches_naive_reference():
     """Векторизованная `_dp_from_nodes` численно совпадает с наивной (в т.ч. при leaf_ell>0)."""
     from src.padic_growth import _dp_from_nodes

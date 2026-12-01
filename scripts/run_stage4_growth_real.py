@@ -56,7 +56,9 @@ def main() -> int:
     ap.add_argument("--beam", type=int, default=0,
                     help="beam: оценивать только K крупнейших листьев (0 = все)")
     ap.add_argument("--ell", action="store_true",
-                    help="подбирать 'мягкий остаток' leaf_ell (лист = точка типа III; иначе жёсткая модель)")
+                    help="пер-листовой 'мягкий остаток' leaf_ell (лист = точка типа III; иначе жёсткая модель)")
+    ap.add_argument("--lam-ell", type=float, default=0.0,
+                    help="MDL-штраф за каждый лист с ненулевым остатком (работает с --ell)")
     ap.add_argument("--val-frac", type=float, default=0.3,
                     help="доля пар в hold-out для остановки роста (0 = все в train)")
     ap.add_argument("--seed", type=int, default=0)
@@ -107,21 +109,21 @@ def main() -> int:
 
     lines = [f"real residual | root={root_id} sample_nodes={m} q={q} "
              f"ontology_depth={t.max_depth} val_frac={args.val_frac}", "",
-             f"{'lam':>6s} {'nodes':>6s} {'ell':>5s} {'cost_tr':>9s} {'cost_val':>9s} "
-             f"{'rho(dp,D*)':>11s}"]
+             f"{'lam':>6s} {'nodes':>6s} {'ell':>5s} {'n_ell':>5s} {'cost_tr':>9s} "
+             f"{'cost_val':>9s} {'rho(dp,D*)':>11s}"]
     rho_free = float("nan")
     for lam in (0.0, 0.01, 0.05):
         tree, info = grow_tree(m, Dstar, q=q, lam=lam, max_nodes=6 * m, seed=args.seed,
                                val_frac=args.val_frac, beam_leaves=args.beam,
-                               leaf_ell=None if args.ell else 0.0)
+                               leaf_ell=None if args.ell else 0.0, lam_ell=args.lam_ell)
         Dg = np.asarray(info["D_hat"])                   # метрика выращенного дерева (с leaf_ell)
         rest = float(((Dg - Dstar) ** 2).sum() / 2)
         rho = spearman(Dg[iu], Dstar[iu])
         cval = info["cost_history_val"][-1] if info["cost_history_val"] else float("nan")
         if lam == 0.0:
             rho_free = rho
-        lines.append(f"{lam:6.2f} {info['n_nodes']:6d} {info['leaf_ell']:5.2f} {rest:9.4f} "
-                     f"{cval:9.4f} {rho:11.3f}")
+        lines.append(f"{lam:6.2f} {info['n_nodes']:6d} {info['leaf_ell']:5.2f} {info['n_ell']:5d} "
+                     f"{rest:9.4f} {cval:9.4f} {rho:11.3f}")
     lines.append("")
     lines.append(f"[finding] рост из корня по РЕАЛЬНОЙ ультраметрике онтологии ({m} узлов, q={q}, "
                  f"depth={t.max_depth}): rho(dp,D*)={rho_free:.3f}.")

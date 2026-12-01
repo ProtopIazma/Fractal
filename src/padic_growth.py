@@ -71,17 +71,8 @@ def _qmeans1d(x: np.ndarray, q: int, iters: int = 50) -> np.ndarray:
     return lab
 
 
-def _dp_from_nodes(node_sets: List[set], parent: List[int], m: int, q: int,
-                   leaf_ell: float = 0.0) -> np.ndarray:
-    """Матрица ``d_p`` между item'ами (векторизованно; ``O(Σ|S_v|²)`` вместо ``O(nv·m²)``).
-
-    ``d_p(i,j) = q^{-depth(LCA(i,j))}``, где LCA — самый глубокий узел, содержащий оба item'а.
-    Если этот узел — **лист** (items в одном листе), при ``leaf_ell > 0`` берётся
-    ``q^{-(depth+leaf_ell)}`` (точка **типа III**, «мягкий остаток»), иначе ``0``.
-
-    Реализация: для узлов в порядке убывания глубины заполняем блок ``[S_v × S_v]`` значением
-    ``depth(v)``, если он ещё не заполнен (то есть для пар, чей LCA — именно ``v``).
-    """
+def _depths_and_leaves(node_sets: List[set], parent: List[int]):
+    """Глубины узлов и флаги листьев (общий помощник для метрики и подгонки ``ell``)."""
     nv = len(node_sets)
     depth = [0] * nv
     for v in range(nv):
@@ -91,6 +82,34 @@ def _dp_from_nodes(node_sets: List[set], parent: List[int], m: int, q: int,
     for v in range(nv):
         if parent[v] != -1:
             is_leaf[parent[v]] = False
+    return depth, is_leaf
+
+
+def _leaf_of_item(node_sets: List[set], is_leaf, m: int) -> np.ndarray:
+    """Индекс узла-листа, содержащего item (самый глубокий узел; у ламинарного семейства — лист)."""
+    leaf_id = np.full(m, -1, dtype=np.int64)
+    for v in range(len(node_sets)):
+        if not is_leaf[v]:
+            continue
+        for i in node_sets[v]:
+            leaf_id[i] = v
+    return leaf_id
+
+
+def _dp_from_nodes(node_sets: List[set], parent: List[int], m: int, q: int,
+                   leaf_ell: float = 0.0, ell_of: dict = None) -> np.ndarray:
+    """Матрица ``d_p`` между item'ами (векторизованно; ``O(Σ|S_v|²)`` вместо ``O(nv·m²)``).
+
+    ``d_p(i,j) = q^{-depth(LCA(i,j))}``, где LCA — самый глубокий узел, содержащий оба item'а.
+    Если этот узел — **лист**, применяется «мягкий остаток» (точка **типа III**): общий
+    ``leaf_ell`` и/или пер-листовой ``ell_of`` (``{узел-лист: ell}``) ⇒ ``q^{-(depth+ell)}``.
+    При нулевых остатках — жёсткая модель (``d_p = 0`` для items в одном листе).
+
+    Реализация: для узлов в порядке убывания глубины заполняем блок ``[S_v × S_v]`` значением
+    ``depth(v)``, если он ещё не заполнен (то есть для пар, чей LCA — именно ``v``).
+    """
+    depth, is_leaf = _depths_and_leaves(node_sets, parent)
+    nv = len(node_sets)
 
     lca = np.full((m, m), -1.0)
     for v in sorted(range(nv), key=lambda u: -depth[u]):
@@ -101,17 +120,17 @@ def _dp_from_nodes(node_sets: List[set], parent: List[int], m: int, q: int,
         lca[np.ix_(idx, idx)] = np.where(block < 0.0, float(depth[v]), block)
 
     D = np.power(float(q), -np.clip(lca, 0.0, None))
-    leaf_id = np.full(m, -1, dtype=np.int64)
-    leaf_depth = np.zeros(m)
-    for v in range(nv):
-        if not is_leaf[v]:
-            continue
-        for i in node_sets[v]:
-            leaf_id[i] = v
-            leaf_depth[i] = depth[v]
+    leaf_id = _leaf_of_item(node_sets, is_leaf, m)
+    leaf_depth = np.array([depth[int(v)] if v >= 0 else 0 for v in leaf_id], dtype=float)
+    ell_i = np.full(m, float(leaf_ell))
+    if ell_of:
+        for i in range(m):
+            e = ell_of.get(int(leaf_id[i]))
+            if e:
+                ell_i[i] = float(e)
     same = leaf_id[:, None] == leaf_id[None, :]
-    if leaf_ell > 0.0:
-        D = np.where(same, np.power(float(q), -(leaf_depth[:, None] + float(leaf_ell))), D)
+    if np.any(ell_i > 0.0):
+        D = np.where(same, np.power(float(q), -(leaf_depth[:, None] + ell_i[:, None])), D)
     else:
         D = np.where(same, 0.0, D)
     np.fill_diagonal(D, 0.0)
@@ -209,8 +228,8 @@ def _candidate_partitions(D: np.ndarray, q: int, seed: int = 0, n_separators: in
 def grow_tree(m: int, Dstar: np.ndarray, q: int = 2, lam: float = 0.01,
               max_nodes: int = None, seed: int = 0,
               val_frac: float = 0.0, val_tol: float = 0.0,
-              val_pairs=None, leaf_ell: float = 0.0,
-              ell_grid=None, n_separators: int = 1, arity_grid=None,
+              val_pairs=None, leaf_ell: float = 0.0, lam_ell: float = 0.0,
+              n_separators: int = 1, arity_grid=None,
               beam_leaves: int = 0) -> Tuple[PadicTree, dict]:
     """Вырастить q-арное дерево жадным разбиением листьев по остатку + MDL.
 
@@ -220,9 +239,10 @@ def grow_tree(m: int, Dstar: np.ndarray, q: int = 2, lam: float = 0.01,
     а не только штраф за узлы.
 
     ``leaf_ell``: ``0.0`` (по умолчанию) — жёсткая модель «items в листе = одна точка»;
-    ``None`` — **подбирать** «мягкий остаток» по train (лист как точка типа III); число — фиксировать.
-    Глобальный ``ell`` способен впитать остаток и затормозить рост, поэтому он НЕ включён по умолчанию
-    (только осознанно, для диагностики).
+    ``None`` — **пер-листовой** «мягкий остаток» (лист как точка типа **III**), подбирается по
+    train в **замкнутой форме** (``x* = mean(D*)·q^{depth}``, обрезка в ``(q^{-1},1]``);
+    число — фиксировать глобально. ``lam_ell`` — MDL-штраф за каждый лист с ненулевым остатком
+    (лишние параметры не бесплатны).
 
     Hold-out задаётся ``val_frac > 0`` (случайная доля пар, ``seed``) или ``val_pairs`` (явные
     пары). При ``val_frac == 0`` и ``val_pairs is None`` поведение (и числа) прежние — все пары
@@ -257,45 +277,70 @@ def grow_tree(m: int, Dstar: np.ndarray, q: int = 2, lam: float = 0.01,
     parent: List[int] = [-1]
     cost_history: List[float] = []
     val_history: List[float] = []
-    ell = 0.0 if leaf_ell is None else float(leaf_ell)
-    learn_ell = leaf_ell is None
-    if ell_grid is None:
-        ell_grid = tuple(round(0.1 * k, 1) for k in range(0, 11))     # 0.0, 0.1, ..., 1.0
+    ell_g = 0.0 if leaf_ell is None else float(leaf_ell)
+    fit_leaf = leaf_ell is None                   # None => пер-листовой «мягкий остаток» (тип III)
+    ell_of: dict = {}                             # {узел-лист: ell}
 
-    def _res(pairs, sets, par, e: float) -> float:
+    def _res(pairs, sets, par, e_of) -> float:
         if pairs.shape[0] == 0:
             return 0.0
-        D = _dp_from_nodes(sets, par, m, q, e)
+        D = _dp_from_nodes(sets, par, m, q, ell_g, e_of)
         ii, jj = pairs[:, 0], pairs[:, 1]
         return float(((D[ii, jj] - Dstar[ii, jj]) ** 2).sum())
 
     def residual(pairs, sets, par) -> float:
-        return _res(pairs, sets, par, ell)
+        return _res(pairs, sets, par, ell_of)
 
-    def fit_ell() -> None:
-        """Подобрать «мягкий остаток» ``leaf_ell`` по train-парам (лист как точка типа III)."""
-        nonlocal ell
-        if not learn_ell:
-            return
-        best_e, best_r = ell, None
-        for e in ell_grid:
-            r = _res(trn, node_sets, parent, e)
-            if best_r is None or r < best_r:
-                best_e, best_r = e, r
-        ell = float(best_e)
+    def fit_leaf_ells(sets, par, subset=None, base=None) -> dict:
+        """Пер-листовой «мягкий остаток» по train-парам — **замкнутая форма**.
 
-    def cost_train(sets, par) -> float:
-        return residual(trn, sets, par) + lam * len(sets)
+        Для листа ``v`` глубины ``d`` минимизируется ``Σ(c·x − D*)²`` при ``c = q^{-d}``
+        (одна переменная ``x = q^{-ell}`` на лист) ⇒ ``x* = mean(D*) / c``; обрезка в ``(q^{-1}, 1]``;
+        ``ell = −log_q(x*) ∈ [0, 1)``. Пары — из **train** (val не участвует).
+        Остаток принимается только если он **окупает** MDL-штраф (``sst − sse > lam_ell``).
 
-    def cost_val(sets, par) -> float:
-        return 0.0 if val is None else residual(val, sets, par)
+        ``subset`` — фитить только эти узлы (для пробного сплита: лишь новые дети);
+        ``base`` — стартовый словарь остатков (инкрементально).
+        """
+        out = {} if base is None else dict(base)
+        if not fit_leaf or trn.shape[0] == 0:
+            return out
+        depth, is_leaf = _depths_and_leaves(sets, par)
+        leaf_id = _leaf_of_item(sets, is_leaf, m)
+        ii, jj = trn[:, 0], trn[:, 1]
+        same = leaf_id[ii] == leaf_id[jj]
+        for v in (range(len(sets)) if subset is None else subset):
+            if not is_leaf[v]:
+                out.pop(int(v), None)
+                continue
+            sel = same & (leaf_id[ii] == v)
+            if not bool(sel.any()):
+                out.pop(int(v), None)
+                continue
+            dv = Dstar[ii[sel], jj[sel]]
+            c = float(q) ** (-depth[v])                      # D = c·x для пар внутри листа
+            x = min(1.0, max(1.0 / float(q) + 1e-12, float(dv.mean()) * float(q) ** depth[v]))
+            sse = float(((c * x - dv) ** 2).sum())
+            sst = float((dv ** 2).sum())                     # жёсткая модель: D = 0 внутри листа
+            e = -float(np.log(x)) / float(np.log(q))
+            if e > 1e-6 and (sst - sse) > lam_ell:           # MDL: остаток должен окупаться
+                out[int(v)] = e
+            else:
+                out.pop(int(v), None)
+        return out
+
+    def cost_train(sets, par, e_of) -> float:
+        return _res(trn, sets, par, e_of) + lam * len(sets) + lam_ell * len(e_of)
+
+    def cost_val(sets, par, e_of) -> float:
+        return 0.0 if val is None else _res(val, sets, par, e_of)
 
     def record() -> None:
-        cost_history.append(cost_train(node_sets, parent))
+        cost_history.append(cost_train(node_sets, parent, ell_of))
         if val is not None:
-            val_history.append(cost_val(node_sets, parent))
+            val_history.append(cost_val(node_sets, parent, ell_of))
 
-    fit_ell()
+    ell_of = fit_leaf_ells(node_sets, parent)
     record()
     gains: List[float] = []
     while len(node_sets) < max_nodes:
@@ -303,8 +348,8 @@ def grow_tree(m: int, Dstar: np.ndarray, q: int = 2, lam: float = 0.01,
         leaves = [v for v in range(nv) if not any(parent[u] == v for u in range(nv))]
         if beam_leaves and len(leaves) > beam_leaves:
             leaves = sorted(leaves, key=lambda v: -len(node_sets[v]))[:beam_leaves]
-        base = cost_train(node_sets, parent)
-        base_val = cost_val(node_sets, parent)
+        base = cost_train(node_sets, parent, ell_of)
+        base_val = cost_val(node_sets, parent, ell_of)
         best = None                              # (gain, v, groups)
         for v in leaves:
             S = sorted(node_sets[v])
@@ -319,31 +364,22 @@ def grow_tree(m: int, Dstar: np.ndarray, q: int = 2, lam: float = 0.01,
                 groups = [set(S[t] for t in p) for p in parts]
                 trial_sets = node_sets + groups
                 trial_parent = parent + [v] * len(groups)
-                gain = base - cost_train(trial_sets, trial_parent)
+                # пробное дерево оцениваем с ЕГО собственным остатком (только новые листья)
+                ell_t = fit_leaf_ells(trial_sets, trial_parent,
+                                      subset=range(len(node_sets), len(trial_sets)), base=ell_of)
+                ell_t.pop(int(v), None)                  # сплитуемый лист больше не лист
+                gain = base - cost_train(trial_sets, trial_parent, ell_t)
                 if gain <= 1e-12:
                     continue
-                if val is not None and cost_val(trial_sets, trial_parent) > base_val + val_tol:
+                if val is not None and cost_val(trial_sets, trial_parent, ell_t) > base_val + val_tol:
                     continue                          # hold-out не подтверждает сплит
                 if best is None or gain > best[0]:
-                    best = (gain, v, groups)
+                    best = (gain, v, groups, ell_t)
         if best is None:
             break
-        gain, v, groups = best
-        trial_sets = node_sets + groups
-        trial_parent = parent + [v] * len(groups)
-        ell_trial = ell
-        if learn_ell:                          # «мягкий остаток» для ПРОБНОГО дерева (по train)
-            best_e, best_r = ell, None
-            for e in ell_grid:
-                r = _res(trn, trial_sets, trial_parent, e)
-                if best_r is None or r < best_r:
-                    best_e, best_r = e, r
-            ell_trial = float(best_e)
-        if val is not None and _res(val, trial_sets, trial_parent, ell_trial) > base_val + val_tol:
-            ell_trial = ell          # переподбор ухудшил val -> оставляем прежний ell (сплит принимаем)
-        ell = ell_trial
-        node_sets = trial_sets
-        parent = trial_parent
+        gain, v, groups, ell_of = best
+        node_sets = node_sets + groups
+        parent = parent + [v] * len(groups)
         gains.append(gain)
         record()
 
@@ -358,7 +394,9 @@ def grow_tree(m: int, Dstar: np.ndarray, q: int = 2, lam: float = 0.01,
     tree = PadicTree(q=int(q), ids=ids, parent=tuple(parent), labels=labels)
     info = {"item_leaf": item_leaf, "cost_history": cost_history,
             "cost_history_val": val_history, "gains": gains, "n_nodes": tree.n_nodes,
-            "leaf_ell": ell, "D_hat": _dp_from_nodes(node_sets, parent, m, q, ell),
+            "leaf_ell": (float(np.mean(list(ell_of.values()))) if ell_of else ell_g),
+            "n_ell": len(ell_of),
+            "D_hat": _dp_from_nodes(node_sets, parent, m, q, ell_g, ell_of),
             "n_separators": int(n_separators), "beam_leaves": int(beam_leaves)}
     return tree, info
 
