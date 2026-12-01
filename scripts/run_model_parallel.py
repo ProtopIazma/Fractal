@@ -28,10 +28,11 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
 from src import stage4_eval as ev                                          # noqa: E402
-from src.berkovich_encoder import BerkovichEncoder, build_routes, tree_targets  # noqa: E402
+from src.berkovich_encoder import BerkovichEncoder                         # noqa: E402
 from src.berkovich_model import BerkovichModel                             # noqa: E402
 from src.ontology_io import Ontology, load_wordnet, single_parent          # noqa: E402
 from src.padic_object import build_padic_tree                             # noqa: E402
+from src.parallel import train_part, update_manifest_entry, verify_manifest, write_manifest  # noqa: E402
 
 
 def bfs_subgraph(child_of_parent, root, limit):
@@ -50,23 +51,12 @@ def bfs_subgraph(child_of_parent, root, limit):
 
 
 def _train(model, epochs, rw, seed, sample=20000):
-    """Обучить под-модель на её собственном дереве (цели из дерева + опц. routing-CE)."""
-    t = model.tree
-    n = t.n_nodes
-    rng = np.random.default_rng(seed)
-    edges = t.edges()
-    ra = rng.integers(0, n, size=sample)
-    rb = rng.integers(0, n, size=sample)
-    m = ra != rb
-    ra, rb = ra[m], rb[m]
-    ea = np.asarray([e[0] for e in edges], dtype=int)
-    eb = np.asarray([e[1] for e in edges], dtype=int)
-    pairs = np.stack([np.concatenate([ra, ea]), np.concatenate([rb, eb])], axis=1)
-    T = tree_targets(t, pairs)
-    routes = build_routes(t, max_candidates=32, seed=seed) if rw > 0 else None
-    model.encoder.fit(pairs, T, epochs=epochs, lr=0.05, batch=2048, seed=seed,
-                      routes=routes, route_weight=rw)
-    return model
+    """Обучить под-модель — тонкая обёртка над общим кодом ``src.parallel.train_part``.
+
+    (Логика вынесена в модуль, чтобы CLI-воркер ``fractal-ai train-part`` и этот демо-скрипт
+    использовали ровно одну реализацию.)
+    """
+    return train_part(model, epochs=epochs, route_weight=rw, seed=seed, sample=sample)
 
 
 def main() -> int:
@@ -108,14 +98,18 @@ def main() -> int:
     pdir = os.path.join(args.out, "parts")
     os.makedirs(pdir, exist_ok=True)
     for g, part in enumerate(parts):
-        part.save(os.path.join(pdir, f"part{g}"))                     # distribute
+        part.save(os.path.join(pdir, f"part_{g}"))                    # мастер -> диск/сеть
+    write_manifest(pdir, parts, kind="split", parent=root_id)         # состав + sha256 + версии
 
     for g in range(len(parts)):                                       # "на каждой машине"
-        pm = BerkovichModel.load(os.path.join(pdir, f"part{g}"))
-        _train(pm, args.epochs, args.route_weight, args.seed + g)
-        pm.save(os.path.join(pdir, f"part{g}"))
+        pm = BerkovichModel.load(os.path.join(pdir, f"part_{g}"), strict=True)
+        train_part(pm, epochs=args.epochs, route_weight=args.route_weight, seed=args.seed + g)
+        pm.save(os.path.join(pdir, f"part_{g}"))
+        update_manifest_entry(pdir, f"part_{g}")                      # воркер фиксирует свой sha256
 
-    loaded = [BerkovichModel.load(os.path.join(pdir, f"part{g}")) for g in range(len(parts))]
+    man = verify_manifest(pdir)                                       # проверка перед слиянием
+    loaded = [BerkovichModel.load(os.path.join(pdir, e["path"]), strict=True)
+              for e in man["parts"]]
     parallel = BerkovichModel.merge(loaded)                            # load from disk + merge
     os.makedirs(os.path.join(args.out, "merged"), exist_ok=True)
     parallel.save(os.path.join(args.out, "merged"))

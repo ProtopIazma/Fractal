@@ -154,6 +154,13 @@ python scripts\run_model.py --mode place --out models\model_en --word "kitten" -
 # параллельно на разных машинах: split -> train -> merge через диск
 python scripts\run_model_parallel.py --root animal --limit 1000 --k 3 --epochs 20
 
+# ПРОДУКТОВЫЙ протокол (можно отдать части на ПК БЕЗ исходников и данных): см. docs\PARALLEL.md
+pip install -e ".[full]"                                  # мастер (или pip install . для воркера)
+fractal-ai split --source models\model_en --k 3 --out work      # МАСТЕР: части + манифест
+fractal-ai train-part --part work\part_0 --epochs 20            # ВОРКЕР (на другой машине)
+fractal-ai merge --parts-dir work --out work\merged             # МАСТЕР: проверка манифеста + слияние
+fractal-ai classify --model work\merged --word cat --level 2
+
 # ОПЦИЯ: внешние векторы для cold-start индукции (плагин; ~350 МБ, кладём ВНЕ проекта)
 #   curl -L -o "%TEMP%\glove.6B.zip" https://huggingface.co/stanfordnlp/glove/resolve/main/glove.6B.zip
 #   распаковать glove.6B.100d.txt в  %USERPROFILE%\.cache\embeddings\  (путь — src/embeddings.py)
@@ -189,6 +196,8 @@ python scripts\run_inductive.py --limit 1000 --epochs 200 --semantic glove    # 
 | `meru.py` | **MERU-конусы** (частичный порядок/DAG), аналитический градиент |
 | `semantic_vectors.py` | **Свои дистрибутивные векторы** слов из глосс (TF-IDF+SVD, офлайн; режим `--semantic glossvec`) |
 | `embeddings.py` | **Плагин внешних векторов** (GloVe/word2vec `.txt`; `--semantic glove`; файл вне репозитория) |
+| `parallel.py` | **Распределённый слой**: манифест частей (sha256/версии), `train_part`, проверки при слиянии |
+| `cli.py` | **CLI `fractal-ai`**: `split` / `train-part` (воркер) / `merge` / `info` / `classify` / `place` |
 | `wsd.py` | **WSD** — Lesk по глоссам; **baseline без прогона**, доступен как опция API (`classify/place(..., context, wsd=True)`) |
 | `omw.py` | **OMW/RU-OMW**: многоязычные леммы → узлы EN-дерева (co-location) |
 | `stage4_eval.py` | Харнесс K3: link-prediction (MRR/Hits), граф-дистанции, Spearman, bootstrap |

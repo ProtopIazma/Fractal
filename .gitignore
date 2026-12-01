@@ -43,6 +43,11 @@ glove*.txt
 *.vec
 *.bin
 
+# Части/слитые модели параллельного протокола — рабочие артефакты (см. docs/PARALLEL.md)
+parts/
+work/
+work2/
+
 # ОС
 Thumbs.db
 Desktop.ini

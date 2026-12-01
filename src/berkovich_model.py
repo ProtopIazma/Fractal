@@ -34,6 +34,34 @@ __all__ = ["BerkovichModel"]
 _NPZ = "model.npz"
 _META = "model.json"
 
+# ---- версии: протокол слияния должен быть воспроизводим -----------------------------
+SCHEMA_VERSION = 2          # формат model.npz/model.json; ++ при несовместимом изменении
+_CODE_FILES = ("berkovich_encoder.py", "berkovich_line.py", "padic_object.py", "padic_base.py")
+_code_version_cache = None
+
+
+def code_version() -> str:
+    """Короткий sha256 исходников ядра (энкодер/линия/дерево/база) — версия «кода модели».
+
+    Нужен, чтобы части, обученные другой версией алгоритма, **не сливались молча**
+    (см. ``src/parallel.verify_manifest``). Если файлы недоступны — возвращается ``"unknown"``.
+    """
+    global _code_version_cache
+    if _code_version_cache is not None:
+        return _code_version_cache
+    import hashlib
+
+    h = hashlib.sha256()
+    here = os.path.dirname(os.path.abspath(__file__))
+    try:
+        for name in _CODE_FILES:
+            with open(os.path.join(here, name), "rb") as fh:
+                h.update(fh.read())
+        _code_version_cache = h.hexdigest()[:16]
+    except OSError:
+        _code_version_cache = "unknown"
+    return _code_version_cache
+
 
 def _balanced_groups(sizes, k: int):
     """Разбить индексы на ``k`` групп, балансируя по СУММЕ размеров (жадный баланс).
@@ -66,6 +94,7 @@ class BerkovichModel:
         self.root = root
         self.glosses = dict(glosses or {})       # id узла -> определение (семантический признак)
         self.inductive = None                    # обучается лениво в place()
+        self.meta: dict = {}                     # метаданные с диска (версии, sha256 и т.п.)
 
     # ---- метрика (делегация в энкодер) ----
 
@@ -186,7 +215,8 @@ class BerkovichModel:
     def info(self) -> dict:
         return {"lang": self.lang, "root": self.root, "n_nodes": self.tree.n_nodes,
                 "q": int(self.tree.q), "dim": int(self.encoder.dim),
-                "max_depth": int(self.tree.max_depth)}
+                "max_depth": int(self.tree.max_depth),
+                "schema_version": int(SCHEMA_VERSION), "code_version": str(code_version())}
 
     # ---- индукция: размещение слов, отсутствующих в онтологии ----
 
@@ -349,6 +379,10 @@ class BerkovichModel:
         models = list(models)
         if not models:
             raise ValueError("нет моделей для слияния")
+        vers = {(str(m.meta.get("schema_version")), str(m.meta.get("code_version")))
+                for m in models if m.meta}
+        if len(vers) > 1:
+            raise ValueError(f"сливаемые модели сохранены разными версиями/схемами: {sorted(vers)}")
         # базу и dim задаёт энкодер (merge_berkovich_encoders требует общие q/dim);
         # дерево берёт ту же q (оно лишь требует q >= своего ветвления).
         enc, _ = merge_berkovich_encoders([m.encoder for m in models])   # без корневого узла
@@ -379,6 +413,8 @@ class BerkovichModel:
             "lang": self.lang,
             "root": self.root,
             "n_nodes": int(self.tree.n_nodes),
+            "schema_version": int(SCHEMA_VERSION),
+            "code_version": str(code_version()),
             "sha256": sha256_file(npz),
             "labels": {nid: list(self.tree.labels.get(nid, ())) for nid in self.tree.ids},
             "glosses": {nid: self.glosses.get(nid, "") for nid in self.tree.ids},
@@ -388,14 +424,29 @@ class BerkovichModel:
         return meta["sha256"]
 
     @classmethod
-    def load(cls, path: str) -> "BerkovichModel":
-        """Загрузить модель и проверить sha256 (``ConfigMismatch`` при несовпадении)."""
+    def load(cls, path: str, strict: bool = False) -> "BerkovichModel":
+        """Загрузить модель, проверить ``sha256`` и (при наличии) версии схемы/кода.
+
+        ``strict=True`` — несовпадение ``code_version`` становится ошибкой (для merge по сети);
+        по умолчанию выводится предупреждение (совместимость со старыми/внешними моделями).
+        """
         with open(os.path.join(path, _META), encoding="utf-8") as fh:
             meta = json.load(fh)
         npz = os.path.join(path, _NPZ)
         actual = sha256_file(npz)
         if actual != meta["sha256"]:
             raise ValueError(f"sha256 не совпал: {actual} != {meta['sha256']}")
+        sv = meta.get("schema_version")
+        if sv is not None and int(sv) > int(SCHEMA_VERSION):
+            raise ValueError(f"модель сохранена более новой схемой (schema_version={sv} > "
+                             f"{SCHEMA_VERSION}) — обновите пакет")
+        cv = meta.get("code_version")
+        if cv is not None and str(cv) != str(code_version()):
+            msg = (f"модель обучена другой версией кода (code_version={cv} != {code_version()}); "
+                   f"совместимость слияния не гарантирована")
+            if strict:
+                raise ValueError(msg)
+            print("[warn] " + msg)
         data = np.load(npz, allow_pickle=False)
         ids = tuple(str(x) for x in data["ids"])
         labels = {k: tuple(v) for k, v in meta["labels"].items()}
@@ -406,5 +457,7 @@ class BerkovichModel:
                                beta=float(meta["beta"]), tau=float(meta["tau"]), seed=0)
         enc.theta = np.asarray(data["theta"], dtype=float)
         enc.level = np.asarray(data["level"], dtype=float)
-        return cls(tree, enc, lang=meta.get("lang", "en"), root=meta.get("root"),
-                   glosses=meta.get("glosses"))
+        model = cls(tree, enc, lang=meta.get("lang", "en"), root=meta.get("root"),
+                    glosses=meta.get("glosses"))
+        model.meta = dict(meta)
+        return model
