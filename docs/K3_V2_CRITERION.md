@@ -102,5 +102,23 @@
 **Картина совпадает с EN:** честный no-leak — небольшой плюс по MRR; oracle-vs-oracle — проигрыш
 по MRR при сильном выигрыше по Spearman.
 
-**Не прогонялось:** «масштаб» (`--limit 3000 --tag _scale3000`) — ограничение времени среды
-(см. §8 основного README). Сводка всех отчётов — `scripts/k3_summary.py`.
+**Масштаб — прогнан** (см. ниже); сводка всех отчётов — `scripts/k3_summary.py`.
+
+### v2 scale (EN, WordNet; 3000 узлов, q=149, max_depth=5, 5 сидов, 40 эпох)
+| модель | MRR | H@10 | rho |
+|---|---|---|---|
+| random | 0.0369 | 0.074 | +0.005 |
+| onehot+euc | 0.0524 | 0.163 | +nan |
+| cooc+pca | 0.0175 | 0.016 | +0.031 |
+| poincare | 0.0357 | 0.074 | +0.092 |
+| poincare_oracle | 0.8572 | 0.922 | +0.125 |
+| berk_visib | 0.0584 | 0.122 | +0.069 |
+| berk_oracle | 0.1097 | 0.206 | +0.564 |
+
+- (A) no-leak: `berk_visib` vs `poincare` → **WEAK** (+0.0226, CI95_low = +0.0083).
+- (B) oracle: `berk_oracle` vs `poincare_oracle` → **FAIL** (−0.7475), при `drho` = **+0.438**.
+- legacy `berk_oracle` vs `poincare` → PASS (+0.074) — **нечестно**.
+
+**Картина устойчива по масштабу:** при 3000 узлах честный no-leak остаётся WEAK-плюсом
+(`berk_visib` ≈1.6× `poincare` и `random`), oracle-vs-oracle проигрывает по MRR при сильном
+выигрыше по Spearman. Прежняя «цифра масштаба» (0.101 vs 0.032) — из **нечестного** legacy-сравнения.
