@@ -36,7 +36,10 @@ _META = "model.json"
 
 # ---- версии: протокол слияния должен быть воспроизводим -----------------------------
 SCHEMA_VERSION = 2          # формат model.npz/model.json; ++ при несовместимом изменении
-_CODE_FILES = ("berkovich_encoder.py", "berkovich_line.py", "padic_object.py", "padic_base.py")
+# В версию кода входит и модель (split/merge), и план слияния — иначе части, обученные
+# другой реализацией слияния, слились бы «молча» (см. src/parallel.verify_manifest).
+_CODE_FILES = ("berkovich_encoder.py", "berkovich_line.py", "padic_object.py", "padic_base.py",
+               "berkovich_model.py", "parallel.py")
 _code_version_cache = None
 
 
@@ -363,7 +366,9 @@ class BerkovichModel:
         out: List["BerkovichModel"] = []
         for g, idxs in enumerate(groups):
             subs = [self.tree.subtree(kids[i]) for i in idxs]
-            t = merge_trees(subs, q=q) if len(subs) > 1 else subs[0]
+            # уникальный синтетический корень группы (иначе у нескольких групп был бы один id
+            # __root__ => неоднозначный index() в слитой модели; для иерархического плана важно)
+            t = merge_trees(subs, root_id=f"__grp{g}__", q=q) if len(subs) > 1 else subs[0]
             enc = BerkovichEncoder(t.n_nodes, dim=dim, q=q, seed=seed + g)
             out.append(BerkovichModel(t, enc, lang=self.lang, root=self.root))
         return out

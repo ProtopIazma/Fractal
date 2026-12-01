@@ -7,7 +7,8 @@
 
 Роли (см. `docs/PARALLEL.md`):
 
-    fractal-ai split --from models/model_en --k 3 --out work            # МАСТЕР: нарезать части
+    fractal-ai split --source models/model_en --k 3 --out work         # МАСТЕР: нарезать части
+    fractal-ai split --source models/model_en --k 60 --out work60       #   k > ветвления корня → иерархически
     fractal-ai train-part --part work/part_0 --epochs 20                # ВОРКЕР: обучить часть
     fractal-ai merge --parts-dir work --out work/merged                 # МАСТЕР: слить (проверив манифест)
     fractal-ai info --model work/merged                                 # любая машина
@@ -30,8 +31,8 @@ from src.berkovich_encoder import BerkovichEncoder
 from src.berkovich_model import BerkovichModel
 from src.ontology_io import Ontology, load_ruwordnet, load_wordnet, single_parent
 from src.padic_object import build_padic_tree
-from src.parallel import (MANIFEST_NAME, train_part, update_manifest_entry, verify_manifest,
-                          write_manifest)
+from src.parallel import (MANIFEST_NAME, hierarchical_split, merge_by_plan, train_part,
+                          update_manifest_entry, verify_manifest, write_manifest)
 
 __all__ = ["main", "build_parser"]
 
@@ -78,7 +79,11 @@ def _model_from_ontology(args) -> BerkovichModel:
 
 
 def cmd_split(args) -> int:
-    """МАСТЕР: нарезать модель на ``k`` частей + манифест (или собрать из онтологии)."""
+    """МАСТЕР: нарезать модель на ``k`` частей + манифест (или собрать из онтологии).
+
+    Если ``k > ветвления корня`` (или задан ``--hierarchical``) — иерархическое разбиение
+    (``hierarchical_split``): дерево раскрывается вглубь, план кладётся в манифест.
+    """
     if args.build:
         src = _model_from_ontology(args)
         parent = None
@@ -87,12 +92,19 @@ def cmd_split(args) -> int:
         parent = args.source
     else:
         raise ValueError("укажите --source <модель> или --build (сборка из онтологии)")
-    parts = src.split_into_models(int(args.k), seed=args.seed)
+    arity = len(src.tree.children[0]) if src.tree.n_nodes else 0
+    hier = bool(getattr(args, "hierarchical", False)) or int(args.k) > arity
+    if hier:
+        parts, plan = hierarchical_split(src, int(args.k), seed=args.seed)
+        kind = "hierarchical"
+    else:
+        parts, plan = src.split_into_models(int(args.k), seed=args.seed), None
+        kind = "split"
     os.makedirs(args.out, exist_ok=True)
     for g, p in enumerate(parts):
         p.save(os.path.join(args.out, f"part_{g}"))
-    man = write_manifest(args.out, parts, kind="split", parent=parent)
-    print(json.dumps({"out": args.out, "k": len(parts),
+    man = write_manifest(args.out, parts, kind=kind, parent=parent, plan=plan)
+    print(json.dumps({"out": args.out, "k": len(parts), "hierarchical": bool(plan),
                       "sizes": [int(p.tree.n_nodes) for p in parts],
                       "manifest": os.path.join(args.out, MANIFEST_NAME),
                       "code_version": man["code_version"], "q": man["q"], "dim": man["dim"]},
@@ -123,20 +135,34 @@ def cmd_train_part(args) -> int:
 
 
 def cmd_merge(args) -> int:
-    """МАСТЕР: слить части (с проверкой манифеста) и сохранить объединённую модель."""
+    """МАСТЕР: слить части (с проверкой манифеста) и сохранить объединённую модель.
+
+    Если манифест содержит план (``kind='hierarchical'``) — слияние идёт по нему (``merge_by_plan``),
+    иначе — плоское ``BerkovichModel.merge``.
+    """
     man = verify_manifest(args.parts_dir, require_same_code=not args.allow_code_mismatch)
-    parts = [BerkovichModel.load(os.path.join(args.parts_dir, e["path"]), strict=args.strict)
-             for e in man["parts"]]
-    merged = BerkovichModel.merge(parts)
+    parts = {e["path"]: BerkovichModel.load(os.path.join(args.parts_dir, e["path"]),
+                                            strict=args.strict)
+             for e in man["parts"]}
+    plan = man.get("plan")
+    if plan and plan.get("kind") == "hierarchical":
+        merged = merge_by_plan(plan, parts)
+    else:
+        merged = BerkovichModel.merge([parts[e["path"]] for e in man["parts"]])
     merged.save(args.out)
-    dev, off = 0.0, 1                       # контроль точности: внутричастовая d_B неизменна
-    for p in parts:
+    # контроль точности: внутричастовая d_B неизменна. Сопоставление по id узлов —
+    # корректно и для плоского, и для вложенного слияния (части лежат не одним блоком).
+    idx = merged.tree.index()
+    dev = 0.0
+    for e in man["parts"]:
+        p = parts[e["path"]]
         for a in range(p.tree.n_nodes):
+            ia = idx[p.tree.ids[a]]
             for b in range(a + 1, p.tree.n_nodes):
-                dev = max(dev, abs(merged.hard_distance(off + a, off + b)
+                dev = max(dev, abs(merged.hard_distance(ia, idx[p.tree.ids[b]])
                                    - p.encoder.hard_distance(a, b)))
-        off += p.tree.n_nodes
-    print(json.dumps({"out": args.out, "parts": len(parts), "n_nodes": int(merged.tree.n_nodes),
+    print(json.dumps({"out": args.out, "parts": len(parts), "hierarchical": bool(plan),
+                      "n_nodes": int(merged.tree.n_nodes),
                       "max_abs_delta_dB_intra_part": dev, "info": merged.info()},
                      ensure_ascii=False))
     return 0
@@ -180,6 +206,8 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--root", default="animal")
     sp.add_argument("--limit", type=int, default=1000)
     sp.add_argument("--k", type=int, default=2)
+    sp.add_argument("--hierarchical", action="store_true",
+                    help="иерархическое разбиение: k может превышать ветвление корня")
     sp.add_argument("--out", required=True)
     sp.add_argument("--seed", type=int, default=0)
     sp.add_argument("--strict", action="store_true")

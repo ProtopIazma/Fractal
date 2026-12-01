@@ -153,6 +153,8 @@ python scripts\run_model.py --mode classify --out models\model_en --word "cat" -
 python scripts\run_model.py --mode place --out models\model_en --word "kitten" --level 2
 # параллельно на разных машинах: split -> train -> merge через диск
 python scripts\run_model_parallel.py --root animal --limit 1000 --k 3 --epochs 20
+#   k больше ветвления корня -> иерархическое разбиение (вглубь); добавляет --hierarchical:
+python scripts\run_model_parallel.py --root animal --limit 1000 --k 60 --hierarchical --epochs 20
 
 # ПРОДУКТОВЫЙ протокол (можно отдать части на ПК БЕЗ исходников и данных): см. docs\PARALLEL.md
 pip install -e ".[full]"                                  # мастер (или pip install . для воркера)
@@ -167,7 +169,7 @@ fractal-ai classify --model work\merged --word cat --level 2
 python scripts\run_inductive.py --limit 1000 --epochs 200 --semantic glove    # cat-acc 0.030 vs 0.018 (char)
 ```
 
-Тесты: `pytest -q` → **147 passed, 1 skipped**.
+Тесты: `pytest -q` → **185 passed, 1 skipped**.
 
 > Windows-консоль (cp1251) не печатает `Γ`/кириллицу из отчётов скриптов → задан
 > `PYTHONUTF8=1` в `.env` (подхватывается VS Code и отладкой). В своём терминале:
@@ -196,7 +198,7 @@ python scripts\run_inductive.py --limit 1000 --epochs 200 --semantic glove    # 
 | `meru.py` | **MERU-конусы** (частичный порядок/DAG), аналитический градиент |
 | `semantic_vectors.py` | **Свои дистрибутивные векторы** слов из глосс (TF-IDF+SVD, офлайн; режим `--semantic glossvec`) |
 | `embeddings.py` | **Плагин внешних векторов** (GloVe/word2vec `.txt`; `--semantic glove`; файл вне репозитория) |
-| `parallel.py` | **Распределённый слой**: манифест частей (sha256/версии), `train_part`, проверки при слиянии |
+| `parallel.py` | **Распределённый слой**: манифест частей (sha256/версии/план), `train_part`, `hierarchical_split`/`merge_by_plan` (иерархия, `k >` ветвления корня), проверки при слиянии |
 | `cli.py` | **CLI `fractal-ai`**: `split` / `train-part` (воркер) / `merge` / `info` / `classify` / `place` |
 | `wsd.py` | **WSD** — Lesk по глоссам; **baseline без прогона**, доступен как опция API (`classify/place(..., context, wsd=True)`) |
 | `omw.py` | **OMW/RU-OMW**: многоязычные леммы → узлы EN-дерева (co-location) |
@@ -218,7 +220,7 @@ python scripts\run_inductive.py --limit 1000 --epochs 200 --semantic glove    # 
 | `run_stage4_combine.py`/`run_stage4_recursive.py`/`run_stage4_invariants.py` | combine / рекурсия / инварианты |
 | `fetch_*.py` | Скачивание WordNet / RuWordNet / OMW / RU-OMW |
 
-### `tests/` — 19 файлов тестов
+### `tests/` — 25 файлов тестов
 Град-чеки, инварианты, capability, save/load, co-location, рост, WSD и т.д.
 
 ### `models/`
@@ -248,8 +250,12 @@ python scripts\run_inductive.py --limit 1000 --epochs 200 --semantic glove    # 
   ⇒ **PASS**. Вывод: вердикт **зависит от набора кандидатов** — поэтому протокол заморожен и
   печатается в отчёте (`protocol=…`, колонка `eval%`). Вариант «кандидаты по train-глубине»
   вырожден (`eval%=0`): у ребёнка held-ребра уровень в train-графе не определён.
-  `d_B = ℓu+ℓv+2` (первый разряд различается). Число частей одного уровня `k ≤ ветвления корня`
-  (глубже — вложенно через `PadicTree.subtree`). `run_model_parallel.py` печатает joint / parallel /
+- **Параллельное обучение/слияние** (продуктовый слой, `docs\PARALLEL.md`): части самодостаточны,
+  слияние точно **внутри** частей (`max|Δd_B| ≈ 9e−16`); между частями `d_B = ℓu+ℓv+2` (первый разряд
+  различается). Число частей `k` — любое вплоть до `max_parts`; при `k >` ветвления корня включается
+  **иерархическое разбиение** (`hierarchical_split`/`merge_by_plan`): дерево раскрывается вглубь,
+  промежуточные предки становятся свежими внутренними узлами, а их **леммы/глоссы переносятся
+  планом** из манифеста ⇒ `classify` работает. `run_model_parallel.py` печатает joint / parallel /
   **oracle-внутри-частей** MRR — чтобы «parallel+merge ≥ joint» не смешивалось с гарантией.
 - **Рост + Γ_p**: синтетика — *unit-проверка* (ρ≈0.993–1.000, причём при **меньшем** числе узлов:
   13 вместо 15 при `λ=0`). **Реальный остаток (измерено на крупных сэмплах)**: `m=13 → ρ=0.574`,

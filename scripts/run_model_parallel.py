@@ -32,7 +32,8 @@ from src.berkovich_encoder import BerkovichEncoder                         # noq
 from src.berkovich_model import BerkovichModel                             # noqa: E402
 from src.ontology_io import Ontology, load_wordnet, single_parent          # noqa: E402
 from src.padic_object import build_padic_tree                             # noqa: E402
-from src.parallel import train_part, update_manifest_entry, verify_manifest, write_manifest  # noqa: E402
+from src.parallel import (hierarchical_split, merge_by_plan, train_part,
+                          update_manifest_entry, verify_manifest, write_manifest)  # noqa: E402
 
 
 def bfs_subgraph(child_of_parent, root, limit):
@@ -65,6 +66,8 @@ def main() -> int:
     ap.add_argument("--root", default="animal")
     ap.add_argument("--limit", type=int, default=1000)
     ap.add_argument("--k", type=int, default=3)
+    ap.add_argument("--hierarchical", action="store_true",
+                    help="иерархическое разбиение (k может превышать ветвление корня)")
     ap.add_argument("--epochs", type=int, default=20)
     ap.add_argument("--route-weight", type=float, default=0.5)
     ap.add_argument("--out", default=os.path.join(ROOT, "results", "model_parallel"))
@@ -94,12 +97,18 @@ def main() -> int:
     dim0, q0 = max(2, t0.max_depth), t0.q
     full = BerkovichModel(t0, BerkovichEncoder(t0.n_nodes, dim=dim0, q=q0, seed=args.seed),
                           lang="en", root=root_id)
-    parts = full.split_into_models(args.k, seed=args.seed)
+    arity = len(t0.children[0])
+    hier = bool(args.hierarchical) or int(args.k) > arity
+    if hier:
+        parts, plan = hierarchical_split(full, int(args.k), seed=args.seed)
+    else:
+        parts, plan = full.split_into_models(int(args.k), seed=args.seed), None
     pdir = os.path.join(args.out, "parts")
     os.makedirs(pdir, exist_ok=True)
     for g, part in enumerate(parts):
         part.save(os.path.join(pdir, f"part_{g}"))                    # мастер -> диск/сеть
-    write_manifest(pdir, parts, kind="split", parent=root_id)         # состав + sha256 + версии
+    write_manifest(pdir, parts, kind="hierarchical" if plan else "split",
+                   parent=root_id, plan=plan)                         # состав + sha256 + версии + план
 
     for g in range(len(parts)):                                       # "на каждой машине"
         pm = BerkovichModel.load(os.path.join(pdir, f"part_{g}"), strict=True)
@@ -108,9 +117,13 @@ def main() -> int:
         update_manifest_entry(pdir, f"part_{g}")                      # воркер фиксирует свой sha256
 
     man = verify_manifest(pdir)                                       # проверка перед слиянием
-    loaded = [BerkovichModel.load(os.path.join(pdir, e["path"]), strict=True)
-              for e in man["parts"]]
-    parallel = BerkovichModel.merge(loaded)                            # load from disk + merge
+    loaded = {e["path"]: BerkovichModel.load(os.path.join(pdir, e["path"]), strict=True)
+              for e in man["parts"]}
+    plan = man.get("plan")
+    if plan and plan.get("kind") == "hierarchical":
+        parallel = merge_by_plan(plan, loaded)                        # вложенное слияние по плану
+    else:
+        parallel = BerkovichModel.merge([loaded[e["path"]] for e in man["parts"]])
     os.makedirs(os.path.join(args.out, "merged"), exist_ok=True)
     parallel.save(os.path.join(args.out, "merged"))
 
@@ -128,22 +141,26 @@ def main() -> int:
     joint_mrr = ev.mrr(ev.link_prediction(joint.dist_fn(), held, cand_of))
     par_mrr = ev.mrr(ev.link_prediction(parallel.dist_fn(), held, cand_of))
 
-    # узлы слитого дерева: 0 — новый корень, далее блоки частей
+    # принадлежность узлов частям — по id (годится и для вложенного слияния: части лежат не блоком)
+    idx = parallel.tree.index()
     part_of = np.zeros(parallel.tree.n_nodes, dtype=int)
-    dev, off = 0.0, 1
-    for g, pm in enumerate(loaded):
-        part_of[off:off + pm.tree.n_nodes] = g + 1
+    dev = 0.0
+    for g, e in enumerate(man["parts"]):
+        pm = loaded[e["path"]]
+        ids = pm.tree.ids
+        for nid in ids:
+            part_of[idx[nid]] = g + 1
         for a in range(pm.tree.n_nodes):
+            ia = idx[ids[a]]
             for b in range(a + 1, pm.tree.n_nodes):
-                dev = max(dev, abs(parallel.hard_distance(off + a, off + b)
+                dev = max(dev, abs(parallel.hard_distance(ia, idx[ids[b]])
                                    - pm.encoder.hard_distance(a, b)))
-        off += pm.tree.n_nodes
     intra = [(a, b) for (a, b) in held if part_of[a] == part_of[b] and part_of[a] != 0]
     oracle = (ev.mrr(ev.link_prediction(parallel.dist_fn(), intra, cand_of))
               if intra else float("nan"))
 
     lines = [
-        f"root={root_id} nodes={t0.n_nodes} k={len(parts)} "
+        f"root={root_id} nodes={t0.n_nodes} k={len(parts)} hierarchical={hier} "
         f"sizes={[p.tree.n_nodes for p in parts]} q={q0} dim0={dim0}",
         f"[transport] parts saved/loaded: {len(loaded)} dirs; merged -> {args.out}\\merged",
         f"[structural] merge preserves within-part d_B: max|delta|={dev:.2e}",
