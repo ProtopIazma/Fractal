@@ -78,15 +78,15 @@ class InductiveEncoder:
                  morph: bool = False, semantic: str = "hash", vectors=None):
         if dim <= 0:
             raise ValueError("dim должен быть положительным")
-        if semantic not in ("hash", "glossvec"):
-            raise ValueError("semantic должен быть 'hash' или 'glossvec'")
+        if semantic not in ("hash", "glossvec", "glove"):
+            raise ValueError("semantic должен быть 'hash', 'glossvec' или 'glove'")
         self.dim = int(dim)
         self.q = require_prime(q, name="q")      # база p-адики обязана быть простой
         self.ngrams = tuple(int(n) for n in ngrams)
         self.morph = bool(morph)
         self.semantic = semantic
-        self.vectors = vectors                   # GlossVectors (для 'glossvec')
-        self.sem_dim = int(getattr(vectors, "dim", 0)) if semantic == "glossvec" else 0
+        self.vectors = vectors                   # GlossVectors/WordVectors (не-'hash' режимы)
+        self.sem_dim = int(getattr(vectors, "dim", 0)) if semantic != "hash" else 0
         self.n_features = int(n_features)
         in_dim = self.n_features + (self.sem_dim if self.sem_dim else self.n_features)
         rng = np.random.default_rng(seed)

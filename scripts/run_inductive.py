@@ -78,9 +78,11 @@ def main() -> int:
     ap.add_argument("--split", choices=("node", "lemma"), default="node",
                     help="сплит по узлам (group, честно) или по леммам (утечка по узлу/глоссе)")
     ap.add_argument("--morph", action="store_true", help="морфологические токены (аффиксы/компаунды)")
-    ap.add_argument("--semantic", choices=("hash", "glossvec"), default="hash",
-                    help="hash: BoW глоссы слова; glossvec: дистрибутивный вектор из корпуса глосс")
+    ap.add_argument("--semantic", choices=("hash", "glossvec", "glove"), default="hash",
+                    help="hash: BoW глоссы; glossvec: свои векторы из глосс; glove: внешний .txt (плагин)")
     ap.add_argument("--sem-components", type=int, default=48, help="размерность SVD-векторов")
+    ap.add_argument("--glove-path", default=None,
+                    help="путь к внешним векторам (glove.6B.100d.txt); по умолчанию ~/.cache/embeddings/")
     ap.add_argument("--seed", type=int, default=0)
     args = ap.parse_args()
 
@@ -141,6 +143,16 @@ def main() -> int:
         from src.semantic_vectors import GlossVectors
 
         vectors = GlossVectors(n_components=args.sem_components, seed=args.seed).fit(train_glosses)
+    elif args.semantic == "glove":
+        from src.embeddings import DEFAULT_GLOVE_PATH, WordVectors
+
+        path = args.glove_path or DEFAULT_GLOVE_PATH
+        wv = WordVectors().load(path)
+        if wv.dim == 0:
+            print(f"[warn] внешние векторы не найдены ({path}) -> откат на символьные признаки")
+            args.semantic = "hash"
+        else:
+            vectors = wv
 
     enc_c = InductiveEncoder(dim, q=q, n_features=2048, hidden=64, seed=args.seed,
                              morph=args.morph)

@@ -37,6 +37,12 @@ runs/
 # (сборка самодостаточна); для полного снапшота в git: git add -f data/
 data/
 
+# Внешние векторы (плагин) в репозиторий НЕ коммитим: ~350 МБ, кладутся вне проекта,
+# напр. C:\Users\<user>\.cache\embeddings\glove.6B.100d.txt (см. src/embeddings.py)
+glove*.txt
+*.vec
+*.bin
+
 # ОС
 Thumbs.db
 Desktop.ini

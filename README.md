@@ -153,6 +153,11 @@ python scripts\run_model.py --mode classify --out models\model_en --word "cat" -
 python scripts\run_model.py --mode place --out models\model_en --word "kitten" --level 2
 # параллельно на разных машинах: split -> train -> merge через диск
 python scripts\run_model_parallel.py --root animal --limit 1000 --k 3 --epochs 20
+
+# ОПЦИЯ: внешние векторы для cold-start индукции (плагин; ~350 МБ, кладём ВНЕ проекта)
+#   curl -L -o "%TEMP%\glove.6B.zip" https://huggingface.co/stanfordnlp/glove/resolve/main/glove.6B.zip
+#   распаковать glove.6B.100d.txt в  %USERPROFILE%\.cache\embeddings\  (путь — src/embeddings.py)
+python scripts\run_inductive.py --limit 1000 --epochs 200 --semantic glove    # cat-acc 0.030 vs 0.018 (char)
 ```
 
 Тесты: `pytest -q` → **147 passed, 1 skipped**.
@@ -182,6 +187,8 @@ python scripts\run_model_parallel.py --root animal --limit 1000 --k 3 --epochs 2
 | `ontology_io.py` | Загрузка WordNet/RuWordNet (леммы, гиперонимы, глоссы, `ili`), sha256, `single_parent` |
 | `baselines.py` | Baselines: random / one-hot+Euclid / co-occurrence+PCA / **Poincaré** |
 | `meru.py` | **MERU-конусы** (частичный порядок/DAG), аналитический градиент |
+| `semantic_vectors.py` | **Свои дистрибутивные векторы** слов из глосс (TF-IDF+SVD, офлайн; режим `--semantic glossvec`) |
+| `embeddings.py` | **Плагин внешних векторов** (GloVe/word2vec `.txt`; `--semantic glove`; файл вне репозитория) |
 | `wsd.py` | **WSD** — Lesk по глоссам; **baseline без прогона**, доступен как опция API (`classify/place(..., context, wsd=True)`) |
 | `omw.py` | **OMW/RU-OMW**: многоязычные леммы → узлы EN-дерева (co-location) |
 | `stage4_eval.py` | Харнесс K3: link-prediction (MRR/Hits), граф-дистанции, Spearman, bootstrap |
@@ -249,7 +256,9 @@ python scripts\run_model_parallel.py --root animal --limit 1000 --k 3 --epochs 2
   `--morph` (аффиксы/компаунды) **не помогает** (0.000); `recall@10` = 1.7%/3.3% при случайном выборе
   узла ≈ 0.1%, но тривиальный baseline категории — **0.321**. Свои дистрибутивные векторы из глосс
   (`--semantic glossvec`, TF-IDF+SVD, offline) дают `dcat=+0.000` при покрытии 16% ⇒ **in-repo
-  семантика не спасает**. Выводы: (i) в `place()` добавлен флаг
+  семантика не спасает**, а **внешние GloVe-6B-100d** (`--semantic glove`, плагин) дают
+  `node-acc 0.000→0.011`, `cat-acc 0.018→0.030` (в 1.7×) при покрытии 62.8% — сигнал работает,
+  но до majority (0.321) далеко: узкое место — постановка, а не признаки. Выводы: (i) в `place()` добавлен флаг
   `allow_inductive=False` (индукция помечается `confidence="low"`), (ii) **сначала точный lookup** по
   OMW/RU-OMW (`BerkovichModel.attach_multilingual`, нормализация `_`↔пробел), индукция — только
   fallback для слов без онтологической связи.
@@ -290,10 +299,11 @@ python scripts\run_model_parallel.py --root animal --limit 1000 --k 3 --epochs 2
   «мягкий остаток» (`--ell`, тип III, замкнутая форма + MDL-порог) **снижает стоимость, но снижает ρ**
   (0.704 против 0.889; 3 узла против 86) ⇒ для ранжирования он **не нужен** и по умолчанию выключен.
 - Индукция: честно — **хуже majority** по категории (0.018/0.006 против **0.321**); морфологические
-  токены (`--morph`) и IDF-глоссы не помогают. Узловой уровень: `recall@10` ≈ 1.7–3.3% (случайный
-  ≈ 0.1%) — сигнал слабый. Причина структурная: глосса — атрибут **узла** (при сплите по узлам
-  недоступна, при сплите по леммам даёт утечку). Холодный старт требует **внешних эмбеддингов**
-  (плагин, вне ядра). В API: `allow_inductive=False`, `confidence="low"`, сначала lookup OMW/RU-OMW.
+  токены (`--morph`) и IDF-глоссы не помогают. **Внешние GloVe-векторы** (плагин `src/embeddings.py`,
+  `--semantic glove`, файл вне репозитория) поднимают cat-acc до **0.030** и дают первую ненулевую
+  точность узла — но **ниже majority**: узкое место — постановка (точный узел среди ~1000), а не признаки.
+  Причина структурная: глосса — атрибут **узла** (при сплите по узлам недоступна, при сплите по леммам
+  даёт утечку). В API: `allow_inductive=False`, `confidence="low"`, сначала lookup OMW/RU-OMW.
 
 ## 9. Источники и лицензии данных
 WordNet (Princeton, WordNet License); RuWordNet (CC BY); OMW / Wiktionary (`CC BY-SA`).
