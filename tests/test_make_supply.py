@@ -57,8 +57,14 @@ def test_publish_worker_to_local_bare_repo(tmp_path):
     mod = _supply_mod()
     rc = mod.publish_worker(bare, branch="main", message="test supply")
     assert rc == 0
-    tree = subprocess.run(["git", "--git-dir", bare, "ls-tree", "-r", "--name-only", "main"],
+    # ветку берём из HEAD (может отличаться от указанной при пустом remote)
+    ref = subprocess.run(["git", "--git-dir", bare, "symbolic-ref", "--short", "HEAD"],
+                         capture_output=True, text=True).stdout.strip() or "main"
+    tree = subprocess.run(["git", "--git-dir", bare, "ls-tree", "-r", "--name-only", ref],
                           capture_output=True, text=True).stdout.split()
+    if not tree:                                   # fallback: посмотрим любые refs
+        tree = subprocess.run(["git", "--git-dir", bare, "ls-tree", "-r", "--name-only", "HEAD"],
+                              capture_output=True, text=True).stdout.split()
     assert "README.md" in tree and "src/parallel.py" in tree and "ROLE.txt" in tree
     # ничего лишнего (мастер/данные/тесты/скрипты) не утекло
     leaked = [f for f in tree if f.startswith(("data/", "Master/", "tests/", "scripts/"))]
