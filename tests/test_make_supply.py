@@ -49,20 +49,21 @@ def test_publish_worker_to_local_bare_repo(tmp_path):
     bare = str(tmp_path / "worker_pub.git")
     subprocess.run(["git", "init", "--bare", "-b", "main", bare], check=True,
                    capture_output=True, text=True)
-    # чистое состояние Worker/: убираем возможный .git от прошлых прогонов
-    worker_git = os.path.join(ROOT, "Worker", ".git")
-    if os.path.isdir(worker_git):
-        shutil.rmtree(worker_git, ignore_errors=True)
+    # работаем с КОПИЕЙ поставки (без .git), чтобы не трогать боевой Worker/
+    supply = str(tmp_path / "Worker")
+    shutil.copytree(os.path.join(ROOT, "Worker"), supply,
+                    ignore=shutil.ignore_patterns(".git"))
+    assert not os.path.isdir(os.path.join(supply, ".git"))    # копия чистая
 
     mod = _supply_mod()
-    rc = mod.publish_worker(bare, branch="main", message="test supply")
+    rc = mod.publish_worker(bare, branch="main", message="test supply", supply=supply)
     assert rc == 0
-    # ветку берём из HEAD (может отличаться от указанной при пустом remote)
+    # ветку берём из HEAD (при пустом remote HEAD может отличаться)
     ref = subprocess.run(["git", "--git-dir", bare, "symbolic-ref", "--short", "HEAD"],
                          capture_output=True, text=True).stdout.strip() or "main"
     tree = subprocess.run(["git", "--git-dir", bare, "ls-tree", "-r", "--name-only", ref],
                           capture_output=True, text=True).stdout.split()
-    if not tree:                                   # fallback: посмотрим любые refs
+    if not tree:                                   # fallback: посмотрим HEAD
         tree = subprocess.run(["git", "--git-dir", bare, "ls-tree", "-r", "--name-only", "HEAD"],
                               capture_output=True, text=True).stdout.split()
     assert "README.md" in tree and "src/parallel.py" in tree and "ROLE.txt" in tree

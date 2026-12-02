@@ -167,6 +167,7 @@ fractal-ai classify --model work\merged --word cat --level 2
 fractal-master split ...        # мастер: split/merge/classify/place  (нужен полный стек)
 fractal-worker train-part ...   # воркер: train-part/info            (достаточно numpy)
 python _build\make_supply.py    # собрать папки-поставки Master/ и Worker/ (+ wheel)
+python _build\make_supply.py --publish https://github.com/<user>/fractal-worker.git   # собрать и опубликовать Worker/
 
 # ОПЦИЯ: внешние векторы для cold-start индукции (плагин; ~350 МБ, кладём ВНЕ проекта)
 #   curl -L -o "%TEMP%\glove.6B.zip" https://huggingface.co/stanfordnlp/glove/resolve/main/glove.6B.zip

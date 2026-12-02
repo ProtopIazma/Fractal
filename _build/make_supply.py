@@ -302,19 +302,21 @@ def _ensure_git_identity(supply: str) -> None:
             _git("config", key, value, cwd=supply)
 
 
-def publish_worker(url: str, branch: str = "main", message: str = None) -> int:
+def publish_worker(url: str, branch: str = "main", message: str = None, supply: str = None) -> int:
     """Опубликовать содержимое `Worker/` в публичный репозиторий ``url``.
 
     Способ C: выгружаем **только содержимое** `Worker/` в отдельный публичный репозиторий
     (мастер, `data/`, `tests/`, `scripts/` наружу не уходят).
 
     Логика безопасная и идемпотентная:
-      * если в `Worker/` — грязный (уже был репозиторий) и есть remote ``origin``, обновляем
-        и делаем ``git add -A``/commit/push (историю воркера сохраняем);
-      * иначе (нет `.git`) — ``git init`` + первый commit + ``git remote add origin url`` + push;
+      * если в `Worker/` уже есть `.git` и remote ``origin``, обновляем и делаем
+        ``git add -A``/commit/push (историю воркера сохраняем);
+      * иначе — ``git init`` + первый commit + ``git remote add origin url`` + push;
       * при несовпадении существующего ``origin`` с ``url`` — не трогаем, предупреждаем.
+
+    ``supply`` — путь к папке поставки (по умолчанию ``ROOT/Worker``); задаётся для тестов.
     """
-    supply = os.path.join(ROOT, "Worker")
+    supply = supply or os.path.join(ROOT, "Worker")
     if not os.path.isdir(supply):
         print("[publish] нет папки Worker/ — сначала соберите поставки (без --publish).",
               file=sys.stderr)
@@ -324,13 +326,14 @@ def publish_worker(url: str, branch: str = "main", message: str = None) -> int:
               "(пример: https://github.com/<user>/fractal-worker.git)", file=sys.stderr)
         return 1
 
-    has_git = os.path.isdir(os.path.join(supply, ".git"))
+    # валидность репозитория проверяем через git (битый/частичный .git тоже считаем «нет»)
+    code, _ = _git("rev-parse", "--is-inside-work-tree", cwd=supply)
+    has_git = (code == 0)
     if not has_git:
         code, out = _git("init", "-b", branch, cwd=supply)
         if code != 0:
             print(f"[publish] git init не удался: {out}", file=sys.stderr)
             return code
-        # убрать возможный конфликт с .gitignore родительского репозитория
         _git("config", "core.autocrlf", "false", cwd=supply)
 
     # remote origin
