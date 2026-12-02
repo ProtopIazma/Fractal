@@ -17,6 +17,11 @@
     .\\.venv\\Scripts\\python.exe _build\\make_supply.py            # собрать Master/ и Worker/
     .\\.venv\\Scripts\\python.exe _build\\make_supply.py --no-wheel # без сборки wheel (быстро)
     .\\.venv\\Scripts\\python.exe _build\\make_supply.py --zip      # ещё и zip-архивы
+
+Публикация воркера в отдельный публичный репозиторий (способ C — выгружается только Worker/):
+    .\\.venv\\Scripts\\python.exe _build\\make_supply.py --publish https://github.com/<user>/fractal-worker.git
+    # + --branch <ветка>  + --message <сообщение коммита>
+    # (нужны настроенные git-права: HTTPS-токен или SSH; репозиторий должен существовать)
 """
 from __future__ import annotations
 
@@ -236,10 +241,17 @@ fractal-master classify --model work/merged --word cat --level 2
 
 
 def _copy_src(supply: str) -> str:
-    """Скопировать исходники в `src/` поставки (только для чтения) и вернуть `code_version`."""
+    """Скопировать исходники в `src/` поставки (только для чтения) и вернуть `code_version`.
+
+    Устойчиво к временным блокировкам файлов (Dropbox/индексатор): при неудачном ``rmtree``
+    копирование всё равно выполняется (файлы перезаписываются поверх).
+    """
     dst = os.path.join(supply, "src")
     if os.path.isdir(dst):
-        shutil.rmtree(dst)
+        try:
+            shutil.rmtree(dst)
+        except OSError:
+            pass                                        # что-то держит папку — перезапишем поверх
     os.makedirs(dst, exist_ok=True)
     for name in _PKG:
         src = os.path.join(ROOT, "src", name)
@@ -269,10 +281,101 @@ def build_supply(role: str, wheel_path, whl_name: str) -> str:
     return cv
 
 
+def _git(*args: str, cwd: str):
+    """Запустить git-команду; вернуть (код, stdout+stderr)."""
+    exe = shutil.which("git")
+    if not exe:
+        return 127, "git не найден в PATH"
+    proc = subprocess.run([exe, *args], cwd=cwd, capture_output=True, text=True)
+    return proc.returncode, (proc.stdout or "") + (proc.stderr or "")
+
+
+def _ensure_git_identity(supply: str) -> None:
+    """Гарантировать, что есть user.name/user.email (иначе коммит не пройдёт).
+
+    Если значения не заданы глобально — ставим локальные для этого репозитория.
+    """
+    for key, value in (("user.name", "fractal-worker bot"),
+                       ("user.email", "fractal-worker@localhost")):
+        code, _ = _git("config", "--get", key, cwd=supply)
+        if code != 0:                                          # не задано локально/глобально
+            _git("config", key, value, cwd=supply)
+
+
+def publish_worker(url: str, branch: str = "main", message: str = None) -> int:
+    """Опубликовать содержимое `Worker/` в публичный репозиторий ``url``.
+
+    Способ C: выгружаем **только содержимое** `Worker/` в отдельный публичный репозиторий
+    (мастер, `data/`, `tests/`, `scripts/` наружу не уходят).
+
+    Логика безопасная и идемпотентная:
+      * если в `Worker/` — грязный (уже был репозиторий) и есть remote ``origin``, обновляем
+        и делаем ``git add -A``/commit/push (историю воркера сохраняем);
+      * иначе (нет `.git`) — ``git init`` + первый commit + ``git remote add origin url`` + push;
+      * при несовпадении существующего ``origin`` с ``url`` — не трогаем, предупреждаем.
+    """
+    supply = os.path.join(ROOT, "Worker")
+    if not os.path.isdir(supply):
+        print("[publish] нет папки Worker/ — сначала соберите поставки (без --publish).",
+              file=sys.stderr)
+        return 1
+    if not url or ("://" not in url and not url.endswith(".git")):
+        print(f"[publish] похоже, это не URL репозитория: {url!r} "
+              "(пример: https://github.com/<user>/fractal-worker.git)", file=sys.stderr)
+        return 1
+
+    has_git = os.path.isdir(os.path.join(supply, ".git"))
+    if not has_git:
+        code, out = _git("init", "-b", branch, cwd=supply)
+        if code != 0:
+            print(f"[publish] git init не удался: {out}", file=sys.stderr)
+            return code
+        # убрать возможный конфликт с .gitignore родительского репозитория
+        _git("config", "core.autocrlf", "false", cwd=supply)
+
+    # remote origin
+    code, out = _git("remote", "get-url", "origin", cwd=supply)
+    if code == 0:
+        cur = out.strip()
+        if cur != url:
+            print(f"[publish] у Worker/ уже есть origin={cur} != {url}; "
+                  "оставляю как есть (при необходимости смените вручную: "
+                  "git -C Worker remote set-url origin <url>).", file=sys.stderr)
+            url = cur
+    else:
+        code, out = _git("remote", "add", "origin", url, cwd=supply)
+        if code != 0:
+            print(f"[publish] не удалось добавить origin: {out}", file=sys.stderr)
+            return code
+
+    _ensure_git_identity(supply)
+    _git("add", "-A", cwd=supply)
+    cv = open(os.path.join(supply, "ROLE.txt"), encoding="utf-8").read().strip().replace("\n", " ") \
+        if os.path.isfile(os.path.join(supply, "ROLE.txt")) else "worker"
+    msg = message or f"worker supply [{cv}]"
+    # «нечего коммитить» — не ошибка (пуш всё равно выполняется)
+    code, out = _git("commit", "-m", msg, cwd=supply)
+    if code != 0 and "nothing to commit" not in out:
+        print(f"[publish] commit: {out.strip()}", file=sys.stderr)
+
+    code, out = _git("push", "-u", "origin", branch, cwd=supply)
+    if code != 0:
+        print(f"[publish] push не удался:\n{out.strip()}", file=sys.stderr)
+        print("[publish] подсказки: нужен доступ к репозиторию (git-credentials/SSH) и "
+              f"существующий публичный репозиторий {url}.", file=sys.stderr)
+        return code
+    print(f"[publish] Worker/ выгружен в {url} (ветка {branch}, {cv}).")
+    return 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="Собрать поставки Master/ и Worker/")
     ap.add_argument("--no-wheel", action="store_true", help="не собирать wheel (быстро)")
     ap.add_argument("--zip", action="store_true", help="ещё и zip-архивы поставок")
+    ap.add_argument("--publish", metavar="GIT_URL", default=None,
+                    help="собрать и опубликовать Worker/ в публичный репозиторий (URL)")
+    ap.add_argument("--branch", default="main", help="ветка для --publish (по умолчанию main)")
+    ap.add_argument("--message", default=None, help="сообщение коммита для --publish")
     args = ap.parse_args()
 
     wheel_path, whl_name = _wheel(args.no_wheel)
@@ -296,6 +399,8 @@ def main() -> int:
                         full = os.path.join(base, f)
                         zf.write(full, os.path.relpath(full, supply))
             print(f"[zip]    {arc}")
+    if args.publish:
+        return publish_worker(args.publish, branch=args.branch, message=args.message)
     return 0
 
 

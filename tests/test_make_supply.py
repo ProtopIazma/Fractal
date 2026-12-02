@@ -1,0 +1,65 @@
+# ==============================================================================
+# ФАЙЛ: test_make_supply.py
+# НАЗНАЧЕНИЕ: Тесты генератора поставок и публикации Worker/ (--publish) без сети.
+# Проект: p-адический ИИ — слова на p-адическом дереве Берковича.
+# ==============================================================================
+"""Поставки: сборка Master/Worker, совпадение code_version, публикация в локальный git-репозиторий."""
+
+import importlib.util
+import os
+import shutil
+import subprocess
+import sys
+
+import pytest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def _supply_mod():
+    path = os.path.join(ROOT, "_build", "make_supply.py")
+    spec = importlib.util.spec_from_file_location("make_supply", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _git_available() -> bool:
+    return shutil.which("git") is not None
+
+
+def test_build_supply_code_version_matches():
+    """Обе поставки содержат один и тот же код => code_version совпадает."""
+    mod = _supply_mod()
+    cv_master = mod.build_supply("master", None, "(no wheel)")
+    cv_worker = mod.build_supply("worker", None, "(no wheel)")
+    assert cv_master == cv_worker                    # иначе merge откажет
+    # поставки содержат описание/инструкцию/лаунчеры
+    for role, launcher in (("Master", "run_master.bat"), ("Worker", "run_worker.bat")):
+        d = os.path.join(ROOT, role)
+        assert os.path.isfile(os.path.join(d, "README.md"))
+        assert os.path.isfile(os.path.join(d, "INSTALL.md"))
+        assert os.path.isfile(os.path.join(d, "ROLE.txt"))
+        assert os.path.isfile(os.path.join(d, launcher))
+
+
+@pytest.mark.skipif(not _git_available(), reason="git недоступен")
+def test_publish_worker_to_local_bare_repo(tmp_path):
+    """--publish выгружает ТОЛЬКО содержимое Worker/ в указанный репозиторий (без сети)."""
+    bare = str(tmp_path / "worker_pub.git")
+    subprocess.run(["git", "init", "--bare", "-b", "main", bare], check=True,
+                   capture_output=True, text=True)
+    # чистое состояние Worker/: убираем возможный .git от прошлых прогонов
+    worker_git = os.path.join(ROOT, "Worker", ".git")
+    if os.path.isdir(worker_git):
+        shutil.rmtree(worker_git, ignore_errors=True)
+
+    mod = _supply_mod()
+    rc = mod.publish_worker(bare, branch="main", message="test supply")
+    assert rc == 0
+    tree = subprocess.run(["git", "--git-dir", bare, "ls-tree", "-r", "--name-only", "main"],
+                          capture_output=True, text=True).stdout.split()
+    assert "README.md" in tree and "src/parallel.py" in tree and "ROLE.txt" in tree
+    # ничего лишнего (мастер/данные/тесты/скрипты) не утекло
+    leaked = [f for f in tree if f.startswith(("data/", "Master/", "tests/", "scripts/"))]
+    assert leaked == []

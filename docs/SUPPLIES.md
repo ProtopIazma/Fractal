@@ -42,7 +42,18 @@ Git публикует **весь репозиторий целиком**. Сп�
 
 Выгружаем **только содержимое** `Worker/` в публичный репозиторий, история не смешивается.
 
-### Вариант C1 — через `git archive` (самый простой, история «одним коммитом»)
+### Способ C0 — встроенной командой `--publish` (проще всего)
+```powershell
+# репозиторий-назначение должен УЖЕ существовать (создайте его пустым на GitHub)
+.\.venv\Scripts\python.exe _build\make_supply.py --publish https://github.com/<user>/fractal-worker.git
+# опции:  --branch <ветка>   --message "<сообщение коммита>"
+```
+Скрипт сам: собирает поставки, проверяет `code_version`, инициализирует git в `Worker/`
+(или использует существующий), добавляет `origin`, коммитит и делает `push -u origin <branch>`.
+Повторный запуск — идемпотентен (обновит имеющийся репозиторий воркера).
+Нужны настроенные git-права (HTTPS-токен или SSH).
+
+### Вариант C1 — вручную через `git` (самый простой, история «одним коммитом»)
 ```powershell
 cd Worker
 git init -b main
@@ -60,8 +71,8 @@ git subtree push --prefix Worker https://github.com/<user>/fractal-worker.git ma
 
 ### Обновление воркера после правок кода
 ```powershell
-.\.venv\Scripts\python.exe _build\make_supply.py           # пересобрать поставки (cv обновится)
-# затем повторить push (C1: commit+push в Worker/.git | C2: subtree push)
+.\.venv\Scripts\python.exe _build\make_supply.py --publish https://github.com/<user>/fractal-worker.git
+#  (или вручную: пересобрать, затем commit+push в Worker/.git | subtree push)
 ```
 
 ## 5. Что видит пользователь воркера (на чистой машине)
