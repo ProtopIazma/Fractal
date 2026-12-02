@@ -16,7 +16,10 @@ full = ["scipy>=1.10", "scikit-learn>=1.3", "matplotlib>=3.7", "tqdm>=4.66", "pa
 dev = ["pytest>=7.4"]
 
 [project.scripts]
-"fractal-ai" = "src.cli:main"
+# Полный CLI (мастер + воркер-подкоманды) и раздельные точки входа по ролям:
+"fractal-ai" = "src.cli:main"           # всё в одном (обратная совместимость)
+"fractal-master" = "src.cli:main"       # мастер: split/merge/classify/place (+ train-part/info)
+"fractal-worker" = "src.runner:main"    # воркер: только train-part/info (без онтологии)
 
 [tool.setuptools]
 # Пакет сохраняет текущую структуру (`src.*`) — все существующие импорты и скрипты работают без правок.

@@ -31,6 +31,7 @@ runs/
 
 # Временные файлы сессий в КОРНЕ (артефакты отладки/прогонов; в src/scripts/tests их нет)
 /_*
+!/_build/
 
 # Данные онтологий НЕ версионируются: 126 МБ бинарников, контрольные суммы —
 # в DATA_SOURCES.txt, перекачать — scripts/fetch_*.py. Папка `data/` остаётся на диске
@@ -47,6 +48,19 @@ glove*.txt
 parts/
 work/
 work2/
+_w*
+_wsplit/
+_wsplit*/
+_build/_out/
+
+# Сборка пакета и генерируемые поставки ролей (пересобираются scripts/_build/make_supply.py)
+build/
+dist/
+Master/
+Worker/
+*.whl
+master.zip
+worker.zip
 
 # ОС
 Thumbs.db

@@ -26,7 +26,7 @@ import numpy as np
 
 from src.berkovich_encoder import BerkovichEncoder, merge_berkovich_encoders, tree_targets
 from src.berkovich_line import center_diff_level
-from src.ontology_io import sha256_file
+from src.fsutil import sha256_file
 from src.padic_object import PadicTree, merge_trees
 
 __all__ = ["BerkovichModel"]

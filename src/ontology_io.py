@@ -21,16 +21,19 @@ WordNet читаем из текстового ``data.noun``; RuWordNet — из
 """
 from __future__ import annotations
 
-import hashlib
 import os
 import sqlite3
 import urllib.request
 from dataclasses import dataclass, field
 from typing import Dict, Iterable, List, Optional, Tuple
 
+from src.fsutil import sha256_file
+from src.tree_ops import single_parent
+
 __all__ = [
     "Ontology",
     "sha256_file",
+    "single_parent",
     "download",
     "parse_wordnet_noun",
     "load_wordnet",
@@ -75,14 +78,6 @@ class Ontology:
     def max_arity(self) -> int:
         """Максимальное ветвление (для выбора базы q, контракт Q1)."""
         return max(self.arities().values(), default=0)
-
-
-def sha256_file(path: str, chunk: int = 1 << 20) -> str:
-    h = hashlib.sha256()
-    with open(path, "rb") as fh:
-        for block in iter(lambda: fh.read(chunk), b""):
-            h.update(block)
-    return h.hexdigest()
 
 
 def download(url: str, dest: str, expected_sha256: Optional[str] = None,
@@ -215,35 +210,9 @@ def load_ruwordnet(db_path: str, pos_marker: str = None) -> Ontology:
     return _finalize("ruwordnet", labels, parents, ili, glosses)
 
 
-def single_parent(parents: Dict[str, Iterable[str]]) -> Dict[str, Optional[str]]:
-    """Выбрать одного родителя на узел (DAG → лес), без циклов (union-find).
+def single_parent(parents):
+    """Ре-экспорт из :mod:`src.tree_ops` (обратная совместимость; см. ``tree_ops.single_parent``)."""
+    from src.tree_ops import single_parent as _sp
 
-    Правило (**детерминированное соглашение**): дети обходятся в лексикографическом порядке,
-    у каждого берётся **первый по алфавиту родитель, не замыкающий цикл** (проверка union-find).
-
-    ВНИМАНИЕ: это именно соглашение, а не принцип — остальные гиперонимы (multi-parent рёбра
-    DAG) **отбрасываются**. Цена редукции печатается DAG-скриптом:
-    ``multi_parent_nodes`` и ``dropped-by-single_parent`` (% потерянных рёбер).
-
-    Возвращает ``{child: parent | None}`` (``None`` = корень).
-    """
-    parent_of: Dict[str, Optional[str]] = {c: None for c in parents}
-    comp: Dict[str, str] = {c: c for c in parents}
-
-    def find(x: str) -> str:
-        while comp[x] != x:
-            comp[x] = comp[comp[x]]
-            x = comp[x]
-        return x
-
-    for child in sorted(parents):
-        for p in sorted(parents.get(child, ())):
-            if p == child:
-                continue
-            a, b = find(child), find(p)
-            if a != b:
-                comp[a] = b
-                parent_of[child] = p
-                break
-    return parent_of
+    return _sp(parents)
 

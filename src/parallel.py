@@ -28,7 +28,7 @@ import numpy as np
 from src.berkovich_encoder import BerkovichEncoder, build_routes, tree_targets
 from src.berkovich_model import (SCHEMA_VERSION, BerkovichModel, _balanced_groups,
                                  code_version)
-from src.ontology_io import sha256_file
+from src.fsutil import sha256_file
 from src.padic_object import merge_trees
 
 __all__ = [

@@ -29,10 +29,10 @@ import numpy as np
 
 from src.berkovich_encoder import BerkovichEncoder
 from src.berkovich_model import BerkovichModel
-from src.ontology_io import Ontology, load_ruwordnet, load_wordnet, single_parent
 from src.padic_object import build_padic_tree
-from src.parallel import (MANIFEST_NAME, hierarchical_split, merge_by_plan, train_part,
-                          update_manifest_entry, verify_manifest, write_manifest)
+from src.parallel import (MANIFEST_NAME, hierarchical_split, merge_by_plan,
+                          verify_manifest, write_manifest)
+from src.runner import add_worker_subparsers
 
 __all__ = ["main", "build_parser"]
 
@@ -52,7 +52,13 @@ def _bfs(child_of_parent, root, limit):
 
 
 def _model_from_ontology(args) -> BerkovichModel:
-    """Собрать НЕобученную модель из онтологии (нужны данные; только на стороне мастера)."""
+    """Собрать НЕобученную модель из онтологии (нужны данные; только на стороне мастера).
+
+    Импорт онтологии — **ленивый** (внутри функции): воркер-профиль этот импорт не выполняет.
+    """
+    from src.ontology_io import Ontology, load_ruwordnet, load_wordnet
+    from src.tree_ops import single_parent
+
     onto = (load_ruwordnet(args.db, pos_marker=(args.ru_pos or None))
             if args.lang == "ru" else load_wordnet(args.data_dir))
     sp = single_parent(onto.parents)
@@ -112,28 +118,6 @@ def cmd_split(args) -> int:
     return 0
 
 
-def cmd_train_part(args) -> int:
-    """ВОРКЕР: обучить ОДНУ часть (достаточно пакета и каталога части)."""
-    model = BerkovichModel.load(args.part, strict=args.strict)
-    train_part(model, epochs=int(args.epochs), route_weight=float(args.route_weight),
-               seed=int(args.seed))
-    model.save(args.part)
-    part_name = os.path.basename(os.path.abspath(args.part.rstrip("/\\")))
-    man_dir = args.manifest_dir or os.path.dirname(os.path.abspath(args.part.rstrip("/\\")))
-    updated = None
-    if os.path.isfile(os.path.join(man_dir, MANIFEST_NAME)):
-        try:
-            update_manifest_entry(man_dir, part_name)
-            updated = os.path.join(man_dir, MANIFEST_NAME)
-        except (FileNotFoundError, ValueError) as exc:      # манифест для воркера не обязателен
-            print(f"[warn] манифест не обновлён: {exc}")
-    loss = list(getattr(model.encoder, "loss_history_", []) or [])
-    print(json.dumps({"part": part_name, "n_nodes": int(model.tree.n_nodes),
-                      "loss": [round(loss[0], 4), round(loss[-1], 4)] if loss else [],
-                      "manifest": updated}, ensure_ascii=False))
-    return 0
-
-
 def cmd_merge(args) -> int:
     """МАСТЕР: слить части (с проверкой манифеста) и сохранить объединённую модель.
 
@@ -165,11 +149,6 @@ def cmd_merge(args) -> int:
                       "n_nodes": int(merged.tree.n_nodes),
                       "max_abs_delta_dB_intra_part": dev, "info": merged.info()},
                      ensure_ascii=False))
-    return 0
-
-
-def cmd_info(args) -> int:
-    print(json.dumps(BerkovichModel.load(args.model, strict=args.strict).info(), ensure_ascii=False))
     return 0
 
 
@@ -213,16 +192,6 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--strict", action="store_true")
     sp.set_defaults(func=cmd_split)
 
-    tp = sub.add_parser("train-part", help="[ВОРКЕР] обучить одну часть")
-    tp.add_argument("--part", required=True, help="каталог части (part_g)")
-    tp.add_argument("--epochs", type=int, default=20)
-    tp.add_argument("--route-weight", type=float, default=0.5)
-    tp.add_argument("--seed", type=int, default=0)
-    tp.add_argument("--manifest-dir", default=None,
-                    help="где обновить sha256 части (по умолчанию — родитель части)")
-    tp.add_argument("--strict", action="store_true")
-    tp.set_defaults(func=cmd_train_part)
-
     mg = sub.add_parser("merge", help="[МАСТЕР] слить части из каталога (проверка манифеста)")
     mg.add_argument("--parts-dir", required=True)
     mg.add_argument("--out", required=True)
@@ -230,10 +199,7 @@ def build_parser() -> argparse.ArgumentParser:
     mg.add_argument("--strict", action="store_true")
     mg.set_defaults(func=cmd_merge)
 
-    inf = sub.add_parser("info", help="информация о модели/части")
-    inf.add_argument("--model", required=True)
-    inf.add_argument("--strict", action="store_true")
-    inf.set_defaults(func=cmd_info)
+    add_worker_subparsers(sub)                     # train-part / info (см. src/runner.py)
 
     cl = sub.add_parser("classify", help="слово -> узел(ы) + категория")
     cl.add_argument("--model", required=True)

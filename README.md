@@ -163,6 +163,11 @@ fractal-ai train-part --part work\part_0 --epochs 20            # ВОРКЕР (
 fractal-ai merge --parts-dir work --out work\merged             # МАСТЕР: проверка манифеста + слияние
 fractal-ai classify --model work\merged --word cat --level 2
 
+# РАЗДЕЛЬНЫЕ РОЛИ (и сборка поставок Master/ и Worker/ — см. docs\SUPPLIES.md):
+fractal-master split ...        # мастер: split/merge/classify/place  (нужен полный стек)
+fractal-worker train-part ...   # воркер: train-part/info            (достаточно numpy)
+python _build\make_supply.py    # собрать папки-поставки Master/ и Worker/ (+ wheel)
+
 # ОПЦИЯ: внешние векторы для cold-start индукции (плагин; ~350 МБ, кладём ВНЕ проекта)
 #   curl -L -o "%TEMP%\glove.6B.zip" https://huggingface.co/stanfordnlp/glove/resolve/main/glove.6B.zip
 #   распаковать glove.6B.100d.txt в  %USERPROFILE%\.cache\embeddings\  (путь — src/embeddings.py)
@@ -199,6 +204,8 @@ python scripts\run_inductive.py --limit 1000 --epochs 200 --semantic glove    # 
 | `semantic_vectors.py` | **Свои дистрибутивные векторы** слов из глосс (TF-IDF+SVD, офлайн; режим `--semantic glossvec`) |
 | `embeddings.py` | **Плагин внешних векторов** (GloVe/word2vec `.txt`; `--semantic glove`; файл вне репозитория) |
 | `parallel.py` | **Распределённый слой**: манифест частей (sha256/версии/план), `train_part`, `hierarchical_split`/`merge_by_plan` (иерархия, `k >` ветвления корня), проверки при слиянии |
+| `cli.py` / `cli_master.py` / `cli_worker.py` / `runner.py` | **CLI ролей**: `fractal-master` (split/merge/classify/place) и `fractal-worker` (train-part/info); воркер-профиль **без онтологии** (см. `docs/SUPPLIES.md`) |
+| `tree_ops.py` / `fsutil.py` | лёгкие операции `single_parent` и `sha256_file` (вынесены из `ontology_io`, чтобы воркер не тянул онтологию) |
 | `cli.py` | **CLI `fractal-ai`**: `split` / `train-part` (воркер) / `merge` / `info` / `classify` / `place` |
 | `wsd.py` | **WSD** — Lesk по глоссам; **baseline без прогона**, доступен как опция API (`classify/place(..., context, wsd=True)`) |
 | `omw.py` | **OMW/RU-OMW**: многоязычные леммы → узлы EN-дерева (co-location) |

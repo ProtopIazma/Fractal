@@ -23,10 +23,13 @@ I5 один корень (синтетический), I10 рекурсивно�
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Dict, List, Tuple
+from typing import TYPE_CHECKING, Dict, List, Tuple
 
-from src.ontology_io import Ontology, single_parent
+from src.tree_ops import single_parent
 from src.padic_base import choose_base, require_prime
+
+if TYPE_CHECKING:                                  # тип только для аннотаций, без импорта в рантайме
+    from src.ontology_io import Ontology
 
 __all__ = ["PadicTree", "build_padic_tree", "merge_trees", "split_tree"]
 
