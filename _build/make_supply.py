@@ -35,9 +35,12 @@ import zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-# Ядровые исходники, которые обязаны совпадать у мастера и воркера (совпадает с _CODE_FILES).
+# Ядровые исходники, входящие в `code_version`. Список и порядок ОБЯЗАНЫ совпадать с
+# `_CODE_FILES` в `src/berkovich_model.py` — иначе напечатанный в ROLE.txt/README/INSTALL
+# `code_version` разойдётся с тем, что пишется в манифест частей и проверяется при `merge`.
+# (Регрессионный тест: tests/test_make_supply.py::test_supply_code_version_matches_runtime.)
 _CORE = ("berkovich_encoder.py", "berkovich_line.py", "padic_object.py", "padic_base.py",
-         "berkovich_model.py", "parallel.py", "tree_ops.py", "fsutil.py")
+         "berkovich_model.py", "parallel.py")
 # Полный набор модулей пакета (копируется в обе поставки — читаемо/пересобираемо на месте).
 _PKG = ("__init__.py", "berkovich_encoder.py", "berkovich_line.py", "berkovich_model.py",
         "padic_base.py", "padic_object.py", "parallel.py", "runner.py", "cli.py",
@@ -114,13 +117,25 @@ def _requirement(role: str) -> str:
 
 def _install_md(role: str, cv: str, whl: str) -> str:
     if role == "worker":
-        return f"""# Установка (роль ВОРКЕР)
+        return f"""# Установка и запуск (роль ВОРКЕР)
 
-Воркеру нужен только **Python 3.10+** и **numpy**. Ни онтологии, ни `data/`, ни исходников
-проекта не требуется — всё нужное лежит внутри каталога части.
+## Что нужно
+| Требование | Значение |
+|---|---|
+| Python | **3.10+** (проверено на 3.12) |
+| Зависимости | **только `numpy`** (подтянется из wheel автоматически) |
+| Данные/онтология | **не нужны** |
+| Интернет | не нужен после установки |
+| GPU | не требуется (чистый numpy, обучение на CPU) |
 
 ## Вариант 1 — из wheel (рекомендуется)
 ```bash
+python -m venv .venv
+# Windows:
+.venv\\Scripts\\activate
+# Linux/macOS:
+# source .venv/bin/activate
+
 pip install "dist/{whl}"
 fractal-worker train-part --part <путь к каталогу части> --epochs 20
 ```
@@ -131,10 +146,44 @@ pip install .
 fractal-worker train-part --part <путь к каталогу части> --epochs 20
 ```
 
-Проверка:
+## Как обучать
 ```bash
-fractal-worker info --model <путь к каталогу части>
+# одну часть (типовой запуск на одной машине)
+fractal-worker train-part --part path/to/part_0 --epochs 20
+
+# все части каталога за один запуск
+fractal-worker train-all --parts-dir path/to/work --epochs 20
+
+# посмотреть состояние модели/части
+fractal-worker info --model path/to/part_0
 ```
+
+## Полезные флаги обучения
+| Флаг | Смысл |
+|---|---|
+| `--val-frac 0.15` | доля пар в валидацию (0 = отключить валидацию) |
+| `--patience 0` | ранняя остановка: эпох без улучшения `val_loss` (0 = выключено) |
+| `--no-checkpoint` | не сохранять лучший по `val_loss` чекпойнт |
+| `--no-report` | не писать `train_report.txt` рядом с частью |
+| `--manifest-dir` | где манифест (по умолчанию — родитель части) |
+| `--strict` | строгая проверка версии кода при загрузке |
+| `--allow-tampered` | продолжить, даже если sha256 части не совпал с манифестом |
+
+После обучения рядом с частью появляется `train_report.txt` (эпохи, train/val loss,
+лучший чекпойнт). Верните обученный каталог части мастеру.
+
+## Что видно в выводе
+JSON: `part`, `n_nodes`, `integrity` (`ok`/`absent`/`mismatch`), `loss` (train начало→конец),
+`val_loss` (по эпохам), `best_val`, `epochs_done`, `stopped_early`, `report`, `manifest`.
+
+## Возможные проблемы
+| Симптом | Причина / решение |
+|---|---|
+| `[error] ... code_version ... не совпал` | у воркера и мастера **разные версии пакета** — поставьте тот же wheel, что у мастера |
+| `[error] ... нет каталога частей` | неверный путь к каталогу части/`--parts-dir` |
+| `integrity=mismatch` и код возврата 3 | файл части подменили/изменили — возьмите исходную часть у мастера (или `--allow-tampered`, если осознанно) |
+| `sha256 не совпал` при загрузке части | часть повреждена — перекачайте её у мастера |
+| `Requires-Python >=3.10` | слишком старый Python — обновите интерпретатор |
 
 `code_version` этой поставки: **{cv}** — она обязана совпадать с версией мастера
 (иначе мастер откажется сливать обученную часть).

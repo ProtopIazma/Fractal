@@ -175,7 +175,7 @@ python _build\make_supply.py --publish https://github.com/<user>/fractal-worker.
 python scripts\run_inductive.py --limit 1000 --epochs 200 --semantic glove    # cat-acc 0.030 vs 0.018 (char)
 ```
 
-Тесты: `pytest -q` → **185 passed, 1 skipped**.
+Тесты: `pytest -q` → **194 passed, 1 skipped**.
 
 > Windows-консоль (cp1251) не печатает `Γ`/кириллицу из отчётов скриптов → задан
 > `PYTHONUTF8=1` в `.env` (подхватывается VS Code и отладкой). В своём терминале:

@@ -54,10 +54,11 @@ def bfs_subgraph(child_of_parent, root, limit):
 def _train(model, epochs, rw, seed, sample=20000):
     """Обучить под-модель — тонкая обёртка над общим кодом ``src.parallel.train_part``.
 
-    (Логика вынесена в модуль, чтобы CLI-воркер ``fractal-ai train-part`` и этот демо-скрипт
-    использовали ровно одну реализацию.)
+    (Логика вынесена в модуль, чтобы CLI-воркер и этот демо-скрипт использовали одну реализацию.)
+    ``train_part`` обучает ``model`` на месте и возвращает ``info``; обёртка возвращает саму модель.
     """
-    return train_part(model, epochs=epochs, route_weight=rw, seed=seed, sample=sample)
+    train_part(model, epochs=epochs, route_weight=rw, seed=seed, sample=sample)
+    return model
 
 
 def main() -> int:

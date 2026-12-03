@@ -43,6 +43,17 @@ def test_build_supply_code_version_matches():
         assert os.path.isfile(os.path.join(d, launcher))
 
 
+def test_supply_code_version_matches_runtime():
+    """`code_version` поставок совпадает с рантайм-версией (та, что пишется в манифест/проверяет `merge`).
+
+    Ловит рассинхрон списка ядровых файлов в `_build/make_supply.py` и `src/berkovich_model.py`.
+    """
+    from src.berkovich_model import code_version
+
+    mod = _supply_mod()
+    assert mod._code_version(os.path.join(ROOT, "src")) == code_version()
+
+
 @pytest.mark.skipif(not _git_available(), reason="git недоступен")
 def test_publish_worker_to_local_bare_repo(tmp_path):
     """--publish выгружает ТОЛЬКО содержимое Worker/ в указанный репозиторий (без сети)."""

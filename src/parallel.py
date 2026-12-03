@@ -46,12 +46,34 @@ __all__ = [
 MANIFEST_NAME = "manifest.json"
 
 
+def _val_loss(model, pairs, targets) -> float:
+    """Ошибка ``mean((d_B − T)²)`` на отложенных парах (без градиентов)."""
+    if pairs.shape[0] == 0:
+        return float("nan")
+    d = np.empty(pairs.shape[0], dtype=float)
+    for k, (u, v) in enumerate(pairs):
+        d[k] = model.hard_distance(int(u), int(v))
+    return float(np.mean((d - np.asarray(targets, dtype=float)) ** 2))
+
+
 def train_part(model: BerkovichModel, epochs: int = 20, route_weight: float = 0.5,
-               seed: int = 0, sample: int = 20000) -> BerkovichModel:
+               seed: int = 0, sample: int = 20000, val_frac: float = 0.15,
+               patience: int = 0, checkpoint: bool = True) -> dict:
     """Обучить часть **на её собственном дереве** (цели — граф-дистанции; опц. routing-CE).
 
-    Ничего, кроме самой модели и ``numpy``, не требуется ⇒ вызов допустим на «чистой» машине
-    (без онтологии, ``data/`` и остального проекта).
+    Ничего, кроме самой модели и ``numpy``, не требуется ⇒ вызов допустим на «чистой» машине.
+
+    Управление качеством:
+      * ``val_frac`` (доля пар) отделяется в **валидационную** выборку; на ней считается
+        ``val_loss`` (без градиентов) — честная проверка обобщения, а не «подгонка к train»;
+      * при ``patience > 0`` включается **ранняя остановка**: обучение прекращается, если
+        ``val_loss`` не улучшается ``patience`` эпох подряд;
+      * ``checkpoint=True`` — в модели остаётся **лучший по val_loss** набор параметров
+        (а не последний), т.е. защита от переобучения.
+
+    Возвращает ``info`` (``train_loss``/``val_loss`` по эпохам, ``best_val``/``best_epoch``,
+    ``epochs_done``, ``stopped_early``). При ``val_frac=0`` — прежнее поведение (обучение
+    ровно ``epochs`` эпох на всех парах).
     """
     t = model.tree
     n = t.n_nodes
@@ -65,10 +87,57 @@ def train_part(model: BerkovichModel, epochs: int = 20, route_weight: float = 0.
     eb = np.asarray([e[1] for e in edges], dtype=int)
     pairs = np.stack([np.concatenate([ra, ea]), np.concatenate([rb, eb])], axis=1)
     targets = tree_targets(t, pairs)
+
+    # отложенная выборка (стратифицированная по порядку, детерминированная по seed)
+    val_pairs = val_targets = None
+    if val_frac and float(val_frac) > 0.0:
+        perm = rng.permutation(pairs.shape[0])
+        n_val = int(round(float(val_frac) * pairs.shape[0]))
+        if 0 < n_val < pairs.shape[0]:
+            val_pairs, val_targets = pairs[perm[:n_val]], targets[perm[:n_val]]
+            tr = perm[n_val:]
+            pairs, targets = pairs[tr], targets[tr]
+
     routes = build_routes(t, max_candidates=32, seed=seed) if route_weight > 0 else None
-    model.encoder.fit(pairs, targets, epochs=epochs, lr=0.05, batch=2048, seed=seed,
-                      routes=routes, route_weight=route_weight)
-    return model
+    info: Dict = {"epochs_requested": int(epochs), "epochs_done": 0,
+                  "train_loss": [], "val_loss": [], "best_val": float("nan"),
+                  "best_epoch": 0, "stopped_early": False,
+                  "val_pairs": 0 if val_pairs is None else int(val_pairs.shape[0]),
+                  "train_pairs": int(pairs.shape[0])}
+
+    best_state = (model.encoder.theta.copy(), model.encoder.level.copy())
+    best_val = float("inf")
+    no_improve = 0
+    for ep in range(int(epochs)):
+        model.encoder.fit(pairs, targets, epochs=1, lr=0.05, batch=2048, seed=seed + ep,
+                          routes=routes, route_weight=route_weight)
+        hist = list(getattr(model.encoder, "loss_history_", []) or [])
+        info["train_loss"].append(float(hist[-1]) if hist else float("nan"))
+        info["epochs_done"] = ep + 1
+        if val_pairs is not None:
+            vl = _val_loss(model, val_pairs, val_targets)
+            info["val_loss"].append(vl)
+            if vl < best_val - 1e-12:
+                best_val, info["best_epoch"], no_improve = vl, ep + 1, 0
+                best_state = (model.encoder.theta.copy(), model.encoder.level.copy())
+            else:
+                no_improve += 1
+            if checkpoint:
+                model.encoder.theta, model.encoder.level = best_state
+            if patience and no_improve >= int(patience):
+                info["stopped_early"] = True
+                break
+    if val_pairs is not None and checkpoint:
+        # вернуть именно лучшие параметры (на случай последнего шага)
+        if best_val < float("inf"):
+            model.encoder.theta = best_state[0].copy()
+            model.encoder.level = best_state[1].copy()
+    info["best_val"] = (best_val if best_val < float("inf") else float("nan"))
+    info["loss"] = [info["train_loss"][0] if info["train_loss"] else float("nan"),
+                    info["train_loss"][-1] if info["train_loss"] else float("nan")]
+    model.train_info = info
+    return info
+
 
 
 def manifest_meta(model: BerkovichModel) -> Dict:
