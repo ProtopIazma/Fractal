@@ -31,6 +31,8 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
+import time
 import zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -61,20 +63,34 @@ def _code_version(here: str) -> str:
 
 
 def _wheel(no_wheel: bool):
-    """Собрать wheel; вернуть (путь_к_wheel|None, имя_файла_или_заметка)."""
-    dist = os.path.join(ROOT, "dist")
+    """Собрать wheel; вернуть (путь_к_wheel|None, имя_файла_или_заметка).
+
+    Сборка идёт во ВРЕМЕННЫЙ каталог (вне Dropbox), готовый wheel копируется в ``dist/``:
+    Dropbox иногда блокирует файлы ровно в момент линковки, и сборка «на месте» падает.
+    Плюс несколько повторных попыток на случай кратковременной блокировки (индексатор/синхронизация).
+    """
     if no_wheel:
         return None, "(wheel не собирался: --no-wheel)"
-    try:
-        if shutil.which("uv"):
-            subprocess.run(["uv", "build", "--wheel", "-o", dist], cwd=ROOT, check=True)
+    dist = os.path.join(ROOT, "dist")
+    os.makedirs(dist, exist_ok=True)
+    out = tempfile.mkdtemp(prefix="fractal_wheel_")
+    cmd = (["uv", "build", "--wheel", "-o", out] if shutil.which("uv")
+           else [sys.executable, "-m", "pip", "wheel", ".", "-w", out, "--no-deps"])
+    last = ""
+    for attempt in range(1, 4):
+        proc = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
+        if proc.returncode == 0:
+            whls = sorted(f for f in os.listdir(out) if f.endswith(".whl"))
+            if whls:
+                name = whls[-1]
+                shutil.copy2(os.path.join(out, name), os.path.join(dist, name))
+                return os.path.join(dist, name), name
+            last = "(wheel не найден)"
         else:
-            subprocess.run([sys.executable, "-m", "pip", "wheel", ".", "-w", dist,
-                            "--no-deps"], cwd=ROOT, check=True)
-    except Exception as exc:                                  # noqa: BLE001
-        return None, f"(wheel не собран: {exc})"
-    whl = sorted(f for f in os.listdir(dist) if f.endswith(".whl"))
-    return ((os.path.join(dist, whl[-1]), whl[-1]) if whl else (None, "(wheel не найден)"))
+            tail = (proc.stderr or proc.stdout or "").strip().splitlines()
+            last = f"(попытка {attempt}/3) " + " / ".join(tail[-3:])
+        time.sleep(1.5)
+    return None, f"(wheel не собран: {last})"
 
 
 def _write(path: str, text: str) -> None:
@@ -148,7 +164,10 @@ fractal-worker train-part --part <путь к каталогу части> --epo
 
 ## Как обучать
 ```bash
-# одну часть (типовой запуск на одной машине)
+# демо-часть из комплекта (быстрая проверка, что всё установилось)
+fractal-worker train-part --part example/part_0 --epochs 20
+
+# одну часть от мастера (типовой запуск на одной машине)
 fractal-worker train-part --part path/to/part_0 --epochs 20
 
 # все части каталога за один запуск
@@ -213,7 +232,7 @@ fractal-master classify --model work/merged --word cat --level 2
 """
 
 
-def _readme_md(role: str, cv: str) -> str:
+def _readme_md(role: str, cv: str, whl: str = "*.whl") -> str:
     common = f"""# p-адический ИИ — поставка роли «{'ВОРКЕР' if role == 'worker' else 'МАСТЕР'}»
 
 Слова на p-адическом дереве понятий, вложенном в **линию Берковича**. Обучение распараллеливается:
@@ -223,7 +242,7 @@ def _readme_md(role: str, cv: str) -> str:
 
 """
     if role == "worker":
-        return common + """## Простыми словами
+        return common + f"""## Простыми словами
 
 Воркер — ПК, который **учит одну готовую «часть» дерева**. Ему выдают каталог части (папку
 `part_N` с `model.npz` + `model.json`) — и он возвращает её же обученной. Больше ничего не нужно:
@@ -231,10 +250,11 @@ def _readme_md(role: str, cv: str) -> str:
 
 ## Быстрый старт
 ```bash
-pip install dist/fractal_worker-*.whl        # или:  pip install .
-fractal-worker train-part --part path/to/part_0 --epochs 20
+pip install "dist/{whl}"                     # или из исходников:  pip install .
+fractal-worker train-part --part example/part_0 --epochs 20   # демо-часть идёт в комплекте
 ```
-В терминал печатается JSON с `loss`. Верните обученный каталог мастеру.
+В терминал печатается JSON с `loss`. В **реальном цикле** каталоги частей (`part_0`, `part_1`, …)
+присылает мастер — обучите свою часть и верните её мастеру.
 
 ## Содержимое папки
 | Путь | Что это |
@@ -245,6 +265,7 @@ fractal-worker train-part --part path/to/part_0 --epochs 20
 | `src/` | исходный код (**только для чтения**; источник — в репозитории) |
 | `requirements.txt` | зависимости роли (только `numpy`) |
 | `run_worker.bat` / `run_worker.sh` | лаунчер «одной командой» |
+| `example/part_0/` | **демо-часть** — проверить `train-part` сразу после установки |
 | `LICENSE`, `DATA_SOURCES.txt` | лицензии и источники данных (воркеру данные не нужны) |
 
 ## Что воркер НЕ делает
@@ -309,13 +330,40 @@ def _copy_src(supply: str) -> str:
     return _code_version(dst)
 
 
+def _write_example_part(supply: str) -> str:
+    """Положить в поставку воркера демо-часть ``example/part_0`` — чтобы ``train-part`` работал сразу.
+
+    Берётся из demo-модели ``models/model_en`` (если есть): модель режется на 2 части, первая
+    кладётся в ``example/part_0`` + ``example/manifest.json``. Это «песочница» для проверки установки;
+    в реальном цикле части воркеру присылает мастер. Онтология для этого не нужна.
+    """
+    src_model = os.path.join(ROOT, "models", "model_en")
+    if not os.path.isdir(src_model):
+        return ""
+    try:
+        if ROOT not in sys.path:
+            sys.path.insert(0, ROOT)
+        from src.berkovich_model import BerkovichModel
+        from src.parallel import write_manifest
+
+        dst = os.path.join(supply, "example")
+        part = BerkovichModel.load(src_model).split_into_models(2, seed=0)[0]
+        part.save(os.path.join(dst, "part_0"))
+        write_manifest(dst, [part], kind="split", parent="models/model_en")
+        return dst
+    except Exception as exc:                                  # noqa: BLE001
+        print(f"[warn] демо-часть не создана: {exc}", file=sys.stderr)
+        return ""
+
+
 def build_supply(role: str, wheel_path, whl_name: str) -> str:
     """Собрать одну поставку; вернуть её `code_version`."""
     supply = os.path.join(ROOT, "Worker" if role == "worker" else "Master")
     tag = "ВОРКЕР" if role == "worker" else "МАСТЕР"
+    whl = str(whl_name) if str(whl_name).endswith(".whl") else "*.whl"
     cv = _copy_src(supply)
     _write(os.path.join(supply, "requirements.txt"), _requirement(role))
-    _write(os.path.join(supply, "README.md"), _readme_md(role, cv))
+    _write(os.path.join(supply, "README.md"), _readme_md(role, cv, whl))
     _write(os.path.join(supply, "INSTALL.md"), _install_md(role, cv, whl_name))
     _write(os.path.join(supply, "ROLE.txt"), f"{tag}\ncode_version: {cv}\n")
     _launchers(supply, role)
@@ -327,6 +375,10 @@ def build_supply(role: str, wheel_path, whl_name: str) -> str:
     os.makedirs(dist, exist_ok=True)
     if wheel_path and os.path.isfile(wheel_path):
         shutil.copy2(wheel_path, os.path.join(dist, os.path.basename(wheel_path)))
+    if role == "worker":
+        example = _write_example_part(supply)
+        if example:
+            print(f"[Worker] demo part -> {os.path.relpath(example, ROOT)}")
     return cv
 
 
