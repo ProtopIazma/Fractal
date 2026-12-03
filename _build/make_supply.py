@@ -46,7 +46,7 @@ _CORE = ("berkovich_encoder.py", "berkovich_line.py", "padic_object.py", "padic_
 # Полный набор модулей пакета (копируется в обе поставки — читаемо/пересобираемо на месте).
 _PKG = ("__init__.py", "berkovich_encoder.py", "berkovich_line.py", "berkovich_model.py",
         "padic_base.py", "padic_object.py", "parallel.py", "runner.py", "cli.py",
-        "cli_worker.py", "cli_master.py", "fsutil.py", "tree_ops.py", "ontology_io.py",
+        "gui.py", "cli_worker.py", "cli_master.py", "fsutil.py", "tree_ops.py", "ontology_io.py",
         "inductive_encoder.py", "omw.py", "wsd.py", "semantic_vectors.py", "embeddings.py",
         "concept_tree.py", "ultrametric.py", "padic_combine.py", "padic_encoder.py",
         "padic_growth.py", "padic_opt.py", "padic_recursive.py", "baselines.py", "meru.py",
@@ -65,24 +65,31 @@ def _code_version(here: str) -> str:
 def _wheel(no_wheel: bool):
     """Собрать wheel; вернуть (путь_к_wheel|None, имя_файла_или_заметка).
 
-    Сборка идёт во ВРЕМЕННЫЙ каталог (вне Dropbox), готовый wheel копируется в ``dist/``:
-    Dropbox иногда блокирует файлы ровно в момент линковки, и сборка «на месте» падает.
-    Плюс несколько повторных попыток на случай кратковременной блокировки (индексатор/синхронизация).
+    Сборка идёт в КОПИИ проекта во временном каталоге (вне Dropbox): Dropbox блокирует файлы
+    ``build/`` прямо во время сборки (``WinError 32``), из-за чего сборка «на месте» падает.
+    Готовый wheel копируется в ``dist/``; несколько повторов — на случай временных блокировок.
     """
     if no_wheel:
         return None, "(wheel не собирался: --no-wheel)"
-    dist = os.path.join(ROOT, "dist")
-    os.makedirs(dist, exist_ok=True)
-    out = tempfile.mkdtemp(prefix="fractal_wheel_")
+    tmp = tempfile.mkdtemp(prefix="fractal_src_")
+    try:
+        shutil.copy2(os.path.join(ROOT, "pyproject.toml"), os.path.join(tmp, "pyproject.toml"))
+        shutil.copytree(os.path.join(ROOT, "src"), os.path.join(tmp, "src"),
+                        ignore=shutil.ignore_patterns("__pycache__"))
+    except Exception as exc:                                  # noqa: BLE001
+        return None, f"(wheel не собран: копия исходников не удалась: {exc})"
+    out = os.path.join(tmp, "dist")
     cmd = (["uv", "build", "--wheel", "-o", out] if shutil.which("uv")
            else [sys.executable, "-m", "pip", "wheel", ".", "-w", out, "--no-deps"])
     last = ""
     for attempt in range(1, 4):
-        proc = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
+        proc = subprocess.run(cmd, cwd=tmp, capture_output=True, text=True)
         if proc.returncode == 0:
             whls = sorted(f for f in os.listdir(out) if f.endswith(".whl"))
             if whls:
                 name = whls[-1]
+                dist = os.path.join(ROOT, "dist")
+                os.makedirs(dist, exist_ok=True)
                 shutil.copy2(os.path.join(out, name), os.path.join(dist, name))
                 return os.path.join(dist, name), name
             last = "(wheel не найден)"
@@ -113,6 +120,12 @@ def _launchers(supply: str, role: str) -> None:
                "# Обучить одну часть:  ./run_worker.sh <каталог части> [эпохи]\n"
                "PART=\"$1\"; EPOCHS=\"${2:-20}\"\n"
                "fractal-worker train-part --part \"$PART\" --epochs \"$EPOCHS\"\n")
+        _write(os.path.join(supply, "run_worker_gui.bat"),
+               "@echo off\r\n"
+               "rem Графический интерфейс воркера:  run_worker_gui.bat\r\n"
+               "fractal-gui-worker\r\n")
+        _write(os.path.join(supply, "run_worker_gui.sh"),
+               "#!/usr/bin/env bash\n# Графический интерфейс воркера\nfractal-gui-worker\n")
     else:
         _write(os.path.join(supply, "run_master.bat"),
                "@echo off\r\n"
@@ -122,6 +135,12 @@ def _launchers(supply: str, role: str) -> None:
                "#!/usr/bin/env bash\n"
                "# Проброс команд мастеру:  ./run_master.sh split <модель> <k> <out>\n"
                "fractal-master \"$@\"\n")
+        _write(os.path.join(supply, "run_master_gui.bat"),
+               "@echo off\r\n"
+               "rem Графический интерфейс мастера:  run_master_gui.bat\r\n"
+               "fractal-gui-master\r\n")
+        _write(os.path.join(supply, "run_master_gui.sh"),
+               "#!/usr/bin/env bash\n# Графический интерфейс мастера\nfractal-gui-master\n")
 
 
 def _requirement(role: str) -> str:
@@ -162,7 +181,12 @@ pip install .
 fractal-worker train-part --part <путь к каталогу части> --epochs 20
 ```
 
-## Как обучать
+## Графический интерфейс (без команд)
+```bash
+fractal-gui-worker          # окно: путь к каталогу части -> «Обучить часть»
+```
+
+## Как обучать (то же через CLI)
 ```bash
 # демо-часть из комплекта (быстрая проверка, что всё установилось)
 fractal-worker train-part --part example/part_0 --epochs 20
@@ -221,7 +245,12 @@ pip install "dist/{whl}"
 pip install -e ".[full]"
 ```
 
-Цикл:
+Графический интерфейс (без команд):
+```bash
+fractal-gui-master                     # окно: «Нарезать» / «Слить» / слово
+```
+
+Цикл (CLI):
 ```bash
 fractal-master split  --source models/model_en --k 3 --out work     # нарезать + манифест
 fractal-master merge  --parts-dir work --out work/merged            # проверить манифест + слить
@@ -251,10 +280,11 @@ def _readme_md(role: str, cv: str, whl: str = "*.whl") -> str:
 ## Быстрый старт
 ```bash
 pip install "dist/{whl}"                     # или из исходников:  pip install .
-fractal-worker train-part --part example/part_0 --epochs 20   # демо-часть идёт в комплекте
+fractal-gui-worker                           # ГРАФИЧЕСКИЙ ИНТЕРФЕЙС (проще всего, без команд)
+fractal-worker train-part --part example/part_0 --epochs 20   # CLI-вариант (есть демо-часть)
 ```
-В терминал печатается JSON с `loss`. В **реальном цикле** каталоги частей (`part_0`, `part_1`, …)
-присылает мастер — обучите свою часть и верните её мастеру.
+В **реальном цикле** каталоги частей (`part_0`, `part_1`, …) присылает мастер — обучите свою
+часть (кнопкой в GUI или командой) и верните её мастеру.
 
 ## Содержимое папки
 | Путь | Что это |
@@ -265,6 +295,7 @@ fractal-worker train-part --part example/part_0 --epochs 20   # демо-час�
 | `src/` | исходный код (**только для чтения**; источник — в репозитории) |
 | `requirements.txt` | зависимости роли (только `numpy`) |
 | `run_worker.bat` / `run_worker.sh` | лаунчер «одной командой» |
+| `run_worker_gui.bat` / `.sh` | **графический интерфейс** воркера (tkinter, без команд) |
 | `example/part_0/` | **демо-часть** — проверить `train-part` сразу после установки |
 | `LICENSE`, `DATA_SOURCES.txt` | лицензии и источники данных (воркеру данные не нужны) |
 
@@ -284,6 +315,7 @@ fractal-worker train-part --part example/part_0 --epochs 20   # демо-час�
 ## Быстрый старт
 ```bash
 pip install -e ".[full]"                     # или: pip install dist/fractal_ai-*.whl
+fractal-gui-master                           # ГРАФИЧЕСКИЙ ИНТЕРФЕЙС (проще всего, без команд)
 fractal-master split  --source models/model_en --k 3 --out work
 #  -> раздать work/part_* воркерам, дождаться обученных каталогов
 fractal-master merge  --parts-dir work --out work/merged
@@ -299,6 +331,7 @@ fractal-master classify --model work/merged --word cat --level 2
 | `src/` | исходный код (**только для чтения**; источник — в репозитории) |
 | `requirements.txt` | полный стек зависимостей |
 | `run_master.bat` / `run_master.sh` | лаунчеры |
+| `run_master_gui.bat` / `.sh` | **графический интерфейс** мастера (tkinter, без команд) |
 | `LICENSE`, `DATA_SOURCES.txt` | лицензии и источники данных |
 
 ## Гарантии и ограничения (кратко)

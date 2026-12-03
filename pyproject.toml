@@ -19,7 +19,11 @@ dev = ["pytest>=7.4"]
 # Полный CLI (мастер + воркер-подкоманды) и раздельные точки входа по ролям:
 "fractal-ai" = "src.cli:main"           # всё в одном (обратная совместимость)
 "fractal-master" = "src.cli:main"       # мастер: split/merge/classify/place (+ train-part/info)
-"fractal-worker" = "src.runner:main"    # воркер: только train-part/info (без онтологии)
+"fractal-worker" = "src.runner:main"    # воркер: только train-part/train-all/info (без онтологии)
+# Графический интерфейс (tkinter, без доп. зависимостей):
+"fractal-gui" = "src.gui:main"                  # обе роли во вкладках
+"fractal-gui-master" = "src.gui:main_master"    # окно мастера
+"fractal-gui-worker" = "src.gui:main_worker"    # окно воркера
 
 [tool.setuptools]
 # Пакет сохраняет текущую структуру (`src.*`) — все существующие импорты и скрипты работают без правок.

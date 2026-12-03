@@ -165,7 +165,9 @@ fractal-ai classify --model work\merged --word cat --level 2
 
 # РАЗДЕЛЬНЫЕ РОЛИ (и сборка поставок Master/ и Worker/ — см. docs\SUPPLIES.md):
 fractal-master split ...        # мастер: split/merge/classify/place  (нужен полный стек)
-fractal-worker train-part ...   # воркер: train-part/info            (достаточно numpy)
+fractal-worker train-part ...   # воркер: train-part/train-all/info  (достаточно numpy)
+fractal-gui-master              # ГРАФИЧЕСКИЙ интерфейс мастера (tkinter, без текстовых команд)
+fractal-gui-worker              # ГРАФИЧЕСКИЙ интерфейс воркера (tkinter, без текстовых команд)
 python _build\make_supply.py    # собрать папки-поставки Master/ и Worker/ (+ wheel)
 python _build\make_supply.py --zip       # + worker.zip / master.zip (готовые архивы для раздачи)
 
