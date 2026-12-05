@@ -132,9 +132,9 @@ BerkovichModel ── save/load (sha256) · classify(word) · place(word) · gam
 ## 5. Установка и запуск
 
 > **Синхронизация между компьютерами** (Dropbox + Git, без архивов и ручного копирования):
-> см. `SETUP.md`. Первичная настройка на новой машине — одной командой:
-> `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\bootstrap.ps1`
-> (создаёт `.venv`, ставит зависимости, проверяет `data/`, гоняет тесты).
+> см. `SETUP.md` (для человека) и `AI_SYNC.md` (пошаговая инструкция для ИИ-агента).
+> Одна команда: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\sync.ps1`
+> (или `scripts\bootstrap.ps1` при первом запуске на новой машине).
 
 ```powershell
 # запускать из КОРНЯ проекта (эта папка: src/, scripts/, tests/, data/, models/)
