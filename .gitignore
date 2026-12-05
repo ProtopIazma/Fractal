@@ -64,6 +64,9 @@ Worker/
 master.zip
 worker.zip
 
+# История чатов Cline (персональная; в git НЕ коммитим — перенос вручную через Dropbox, см. AI_SYNC.md §7)
+cline-history*.zip
+
 # ОС
 Thumbs.db
 Desktop.ini
