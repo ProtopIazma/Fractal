@@ -47,7 +47,11 @@ def parse_tab_file(path: str, lang_code: str, pos: str = None) -> Dict[str, List
 
 def attach_from_tab(labels: Dict[str, tuple], path: str, lang_code: str,
                     pos: str = None) -> int:
-    """Дополнить ``labels`` леммами из ``.tab``-файла (по offset синсета); вернуть число узлов."""
+    """Дополнить ``labels`` леммами из ``.tab``-файла (по offset синсета); вернуть число узлов.
+
+    Исходные (EN) леммы остаются первыми, новые дописываются — иначе сортировка перемешала бы
+    языки и в ответе ``classify`` первой оказалась бы чужая лемма.
+    """
     by_offset: Dict[str, List[str]] = {}
     for sid, lems in parse_tab_file(path, lang_code, pos).items():
         by_offset.setdefault(sid.rsplit("-", 1)[0], []).extend(lems)
@@ -55,10 +59,12 @@ def attach_from_tab(labels: Dict[str, tuple], path: str, lang_code: str,
     for nid in list(labels):
         extra = by_offset.get(nid)
         if extra:
-            cur = set(labels[nid])
-            cur.update(extra)
-            labels[nid] = tuple(sorted(cur))
-            touched += 1
+            cur = list(labels[nid])
+            known = set(cur)
+            added = [w for w in sorted(set(extra)) if w not in known]
+            if added:
+                labels[nid] = tuple(cur + added)
+                touched += 1
     return touched
 
 
@@ -94,8 +100,10 @@ def attach_multilingual(labels: Dict[str, tuple], zip_path: str,
     for nid in list(labels):
         extra = by_offset.get(nid)
         if extra:
-            cur = set(labels[nid])
-            cur.update(extra)
-            labels[nid] = tuple(sorted(cur))
-            touched += 1
+            cur = list(labels[nid])
+            known = set(cur)
+            added = [w for w in sorted(set(extra)) if w not in known]
+            if added:
+                labels[nid] = tuple(cur + added)
+                touched += 1
     return touched

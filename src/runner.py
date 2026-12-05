@@ -20,6 +20,7 @@ from typing import List
 from src.berkovich_model import BerkovichModel
 from src.fsutil import sha256_file
 from src.parallel import (MANIFEST_NAME, read_manifest, train_part, update_manifest_entry)
+from src.train_session import STATE_NAME, clear_state, load_state, train_session
 
 __all__ = ["cmd_train_part", "cmd_train_all", "cmd_info", "add_worker_subparsers",
            "worker_parser", "main"]
@@ -58,22 +59,10 @@ def _verify_against_manifest(part_dir: str, manifest_dir: str) -> str:
 
 def _write_report(part_dir: str, info: dict, args) -> str:
     """Записать текстовый отчёт обучения рядом с частью (``train_report.txt``)."""
-    path = os.path.join(part_dir, "train_report.txt")
-    bv = info.get("best_val")
-    lines = [
-        f"part        : {os.path.basename(os.path.abspath(part_dir.rstrip('/\\\\')))}",
-        f"epochs      : requested={info.get('epochs_requested')} done={info.get('epochs_done')} "
-        f"stopped_early={info.get('stopped_early')}",
-        f"pairs       : train={info.get('train_pairs')} val={info.get('val_pairs')} "
-        f"(val_frac={args.val_frac}, patience={args.patience})",
-        f"best        : val={'%.6f' % bv if bv == bv else 'nan'} at epoch {info.get('best_epoch')} "
-        f"(checkpoint={not args.no_checkpoint})",
-        f"train_loss  : {info.get('loss')}",
-        f"val_loss    : [{', '.join('%.4f' % v for v in info.get('val_loss', []))}]",
-    ]
-    with open(path, "w", encoding="utf-8") as fh:
-        fh.write("\n".join(lines) + "\n")
-    return path
+    from src.train_session import write_report
+    return write_report(part_dir, info, val_frac=getattr(args, "val_frac", None),
+                        patience=getattr(args, "patience", None),
+                        checkpoint=not getattr(args, "no_checkpoint", False))
 
 
 
@@ -87,23 +76,39 @@ def cmd_train_part(args) -> int:
     man_dir = args.manifest_dir or os.path.dirname(part_dir)
     status = _verify_against_manifest(part_dir, man_dir)
     if status == "mismatch" and not args.allow_tampered:
-        print("[error] часть не совпадает с манифестом; повторите с --allow-tampered, "
-              "если это осознанно", file=sys.stderr)
-        return 3
+        previous = load_state(part_dir)
+        if previous and previous.get("part") == os.path.basename(part_dir):
+            # это наша же часть, обученная ранее (манифест мог не обновиться при обрыве)
+            print("[warn] sha256 части отличается от манифеста: это результат прошлого обучения "
+                  "— продолжаю по train_state.json")
+        else:
+            print("[error] часть не совпадает с манифестом; повторите с --allow-tampered, "
+                  "если это осознанно", file=sys.stderr)
+            return 3
 
     model = BerkovichModel.load(args.part, strict=args.strict)
-    info = train_part(model, epochs=int(args.epochs), route_weight=float(args.route_weight),
-                      seed=int(args.seed), val_frac=float(args.val_frac),
-                      patience=int(args.patience), checkpoint=not args.no_checkpoint)
-    model.save(args.part)
     part_name = os.path.basename(part_dir)
-    updated = None
-    if os.path.isfile(os.path.join(man_dir, MANIFEST_NAME)):
+    if getattr(args, "reset_progress", False):
+        clear_state(part_dir)                      # начать заново (игнорировать паузу)
+    try:
+        info = train_session(
+            model, epochs=int(args.epochs), route_weight=float(args.route_weight),
+            seed=int(args.seed), val_frac=float(args.val_frac),
+            patience=int(args.patience), checkpoint=not args.no_checkpoint,
+            part_dir=part_dir, manifest_dir=man_dir,
+            save_every=int(getattr(args, "save_every", 0) or 0),
+            resume=not getattr(args, "no_resume", False))
+    except KeyboardInterrupt:                      # мягкая пауза: сохранить прогресс
         try:
-            update_manifest_entry(man_dir, part_name)
-            updated = os.path.join(man_dir, MANIFEST_NAME)
-        except (FileNotFoundError, ValueError) as exc:      # манифест для воркера не обязателен
-            print(f"[warn] манифест не обновлён: {exc}")
+            model.save(part_dir)
+            if os.path.isfile(os.path.join(man_dir, MANIFEST_NAME)):
+                update_manifest_entry(man_dir, part_name)
+        except Exception as exc:                   # noqa: BLE001
+            print(f"[warn] не удалось сохранить прогресс: {exc}", file=sys.stderr)
+        print(json.dumps({"part": part_name, "interrupted": True, "paused": True,
+                          "hint": "продолжить: train-part без --reset-progress"},
+                         ensure_ascii=False))
+        return 130
     report = _write_report(part_dir, info, args) if not args.no_report else None
     print(json.dumps({"part": part_name, "n_nodes": int(model.tree.n_nodes),
                       "integrity": status,
@@ -112,7 +117,12 @@ def cmd_train_part(args) -> int:
                       "best_val": None if info["best_val"] != info["best_val"]
                       else round(info["best_val"], 4),
                       "epochs_done": info["epochs_done"], "stopped_early": info["stopped_early"],
-                      "report": report, "manifest": updated}, ensure_ascii=False))
+                      "paused": info.get("paused", False),
+                      "total_epoch": info.get("total_epoch"),
+                      "resumed_from": info.get("resumed_from"),
+                      "state": info.get("state"),
+                      "report": report, "manifest": info.get("manifest")},
+                     ensure_ascii=False))
     return 0
 
 
@@ -146,7 +156,10 @@ def cmd_train_all(args) -> int:
                                  manifest_dir=args.manifest_dir or parts_dir,
                                  strict=args.strict, val_frac=args.val_frac,
                                  patience=args.patience, no_checkpoint=args.no_checkpoint,
-                                 no_report=args.no_report, allow_tampered=args.allow_tampered)
+                                 no_report=args.no_report, allow_tampered=args.allow_tampered,
+                                 save_every=getattr(args, "save_every", 0),
+                                 no_resume=getattr(args, "no_resume", False),
+                                 reset_progress=getattr(args, "reset_progress", False))
         print(f"[train-all] === {name} ===")
         rc = cmd_train_part(sub)
         (ok if rc == 0 else failed).append(name)
@@ -176,6 +189,12 @@ def _add_common_train_flags(p) -> None:
     p.add_argument("--no-report", action="store_true", help="не писать train_report.txt рядом с частью")
     p.add_argument("--allow-tampered", action="store_true",
                    help="продолжить, даже если sha256 части не совпал с манифестом")
+    p.add_argument("--save-every", type=int, default=0,
+                   help="автосохранение каждые N эпох (0 = только в конце) — прогресс не теряется")
+    p.add_argument("--no-resume", action="store_true",
+                   help="не продолжать с train_state.json (игнорировать сохранённый прогресс)")
+    p.add_argument("--reset-progress", action="store_true",
+                   help="удалить train_state.json/train_best.npz и начать обучение заново")
     p.add_argument("--manifest-dir", default=None,
                    help="где манифест (по умолчанию — родитель части)")
     p.add_argument("--strict", action="store_true")

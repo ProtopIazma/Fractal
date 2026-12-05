@@ -11,6 +11,21 @@ import zipfile
 from src.omw import attach_from_tab, attach_multilingual, parse_tab_file, parse_omw_lemmas
 
 
+def test_attach_keeps_original_lemmas_first(tmp_path):
+    """Чужие леммы дописываются в конец: EN-подписи остаются первыми (порядок в ответе)."""
+    p = tmp_path / "wn-wikt-rus.tab"
+    p.write_text("00015388-n\trus:lemma\tживотное\n", encoding="utf-8")
+    labels = {"00015388": ("animal", "animate being")}
+    assert attach_from_tab(labels, str(p), "rus", pos="n") == 1
+    assert labels["00015388"][:2] == ("animal", "animate being")   # EN — впереди
+    assert labels["00015388"][2] == "животное"
+
+    labels2 = {"00015388": ("animal",)}
+    attach_multilingual(labels2, _make_zip(tmp_path), ["ita", "fra"])
+    assert labels2["00015388"][0] == "animal"
+    assert set(labels2["00015388"][1:]) == {"animale", "bestia", "animal", "bete"} - {"animal"}
+
+
 def test_parse_tab_file_and_pos_filter(tmp_path):
     p = tmp_path / "wn-wikt-rus.tab"
     p.write_text(

@@ -29,6 +29,5 @@ dev = ["pytest>=7.4"]
 # Пакет сохраняет текущую структуру (`src.*`) — все существующие импорты и скрипты работают без правок.
 packages = ["src"]
 
-[tool.pytest.ini_options]
-testpaths = ["tests"]
-pythonpath = ["."]
+# Настройки pytest заданы в pytest.ini (testpaths, pythonpath, addopts=-ra) — единый источник истины.
+# Секцию [tool.pytest.ini_options] здесь не дублируем: pytest.ini имеет приоритет и перекрыл бы её.

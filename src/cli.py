@@ -110,6 +110,17 @@ def cmd_split(args) -> int:
     for g, p in enumerate(parts):
         p.save(os.path.join(args.out, f"part_{g}"))
     man = write_manifest(args.out, parts, kind=kind, parent=parent, plan=plan)
+    own = {f"part_{g}" for g in range(len(parts))}
+    stale = []
+    try:
+        stale = sorted(name for name in os.listdir(args.out)
+                       if os.path.isdir(os.path.join(args.out, name)) and name not in own)
+    except OSError:
+        stale = []
+    if stale:
+        print(f"[warn] в {args.out} остались каталоги от прошлых прогонов: {', '.join(stale)} — "
+              f"манифест их не учитывает (merge и train-all их игнорируют), "
+              f"но лучше удалить или резать в чистый каталог", file=sys.stderr)
     print(json.dumps({"out": args.out, "k": len(parts), "hierarchical": bool(plan),
                       "sizes": [int(p.tree.n_nodes) for p in parts],
                       "manifest": os.path.join(args.out, MANIFEST_NAME),
@@ -134,20 +145,43 @@ def cmd_merge(args) -> int:
     else:
         merged = BerkovichModel.merge([parts[e["path"]] for e in man["parts"]])
     merged.save(args.out)
-    # контроль точности: внутричастовая d_B неизменна. Сопоставление по id узлов —
+    # Контроль точности: внутричастовая d_B неизменна. Сопоставление по id узлов —
     # корректно и для плоского, и для вложенного слияния (части лежат не одним блоком).
+    # Проверка на ВЫБОРКЕ пар (по умолчанию 20 000): полный перебор O(n²) на большой части
+    # (например k=1: 1000 узлов ≈ 500 000 пар ≈ 100 с) не нужен для поиска грубых расхождений;
+    # `--check-sample 0` — полный перебор.
+    try:
+        sample = int(getattr(args, "check_sample", 20000) or 0)
+    except (TypeError, ValueError):
+        sample = 20000
     idx = merged.tree.index()
     dev = 0.0
+    checked = 0
+    rng = np.random.default_rng(0)
     for e in man["parts"]:
         p = parts[e["path"]]
-        for a in range(p.tree.n_nodes):
-            ia = idx[p.tree.ids[a]]
-            for b in range(a + 1, p.tree.n_nodes):
-                dev = max(dev, abs(merged.hard_distance(ia, idx[p.tree.ids[b]])
-                                   - p.encoder.hard_distance(a, b)))
+        n = int(p.tree.n_nodes)
+        total = n * (n - 1) // 2
+        if sample > 0 and total > sample:
+            pairs = set()
+            while len(pairs) < sample:                 # детерминированная выборка пар
+                a = int(rng.integers(0, n))
+                b = int(rng.integers(0, n))
+                if a != b:
+                    pairs.add((a, b) if a < b else (b, a))
+            iterable = pairs
+        else:
+            iterable = ((a, b) for a in range(n) for b in range(a + 1, n))
+        for a, b in iterable:
+            ia, ib = idx[p.tree.ids[a]], idx[p.tree.ids[b]]
+            dev = max(dev, abs(merged.hard_distance(ia, ib) - p.encoder.hard_distance(a, b)))
+            checked += 1
     print(json.dumps({"out": args.out, "parts": len(parts), "hierarchical": bool(plan),
                       "n_nodes": int(merged.tree.n_nodes),
-                      "max_abs_delta_dB_intra_part": dev, "info": merged.info()},
+                      "max_abs_delta_dB_intra_part": dev,
+                      "checked_pairs": checked,
+                      "check_full": bool(sample == 0),
+                      "info": merged.info()},
                      ensure_ascii=False))
     return 0
 
@@ -196,6 +230,8 @@ def build_parser() -> argparse.ArgumentParser:
     mg.add_argument("--parts-dir", required=True)
     mg.add_argument("--out", required=True)
     mg.add_argument("--allow-code-mismatch", action="store_true")
+    mg.add_argument("--check-sample", type=int, default=20000,
+                    help="пар для контроля точности (0 = все; на k=1 это ~100 с)")
     mg.add_argument("--strict", action="store_true")
     mg.set_defaults(func=cmd_merge)
 

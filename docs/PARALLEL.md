@@ -40,6 +40,8 @@ fractal-ai train-part --part work\part_1 --epochs 20      # (на другой �
 
 # --- МАСТЕР: проверить манифест и слить ---
 fractal-ai merge --parts-dir work --out work\merged
+#   контроль точности внутри частей — выборка до 20 000 пар на часть (быстро);
+#   полный перебор всех пар:  --check-sample 0   (для 1000 узлов ≈ 1.5–2 мин)
 
 # --- использование (любая машина) ---
 fractal-ai info      --model work\merged
@@ -57,6 +59,20 @@ fractal-ai classify  --model work\merged --word bank --context "a financial inst
 при `--patience > 0` делает раннюю остановку по `val_loss` и сохраняет **лучший** чекпойнт
 (`--no-checkpoint` — отключить), пишет `train_report.txt` рядом с частью. `train-all --parts-dir`
 проходит по всем частям каталога (`--fail-fast` — стоп на первой ошибке).
+
+**Пауза и продолжение.** Обучение можно прервать и продолжить без потери прогресса:
+
+```powershell
+fractal-worker train-part --part work\part_0 --epochs 20 --save-every 1   # сохранять каждую эпоху
+# Ctrl+C  -> мягкая остановка, прогресс сохранён, код возврата 130
+fractal-worker train-part --part work\part_0 --epochs 10                  # продолжить (читает состояние)
+fractal-worker train-part --part work\part_0 --epochs 5  --reset-progress # начать заново
+```
+
+Рядом с частью появляются служебные файлы: `train_state.json` (эпоха, `best_val`, `best_epoch`,
+счётчик `patience`, `seed`) и `train_best.npz` (веса лучшей эпохи — чекпойнт переживает паузу).
+`merge`/`load` их не читают, на `sha256` части они не влияют. `--no-resume` игнорирует состояние,
+`--reset-progress` удаляет его. В GUI — кнопка «Пауза» и строка прогресса по эпохам.
 
 
 ## 3. Манифест частей (`manifest.json`)

@@ -173,13 +173,21 @@ python _build\make_supply.py --zip       # + worker.zip / master.zip (готов
 
 python _build\make_supply.py --publish https://github.com/<user>/fractal-worker.git   # собрать и опубликовать Worker/
 
+# ЛАУНЧЕРЫ GUI из корня (двойной клик в Проводнике; берут .venv проекта):
+run_gui.bat            # обе роли во вкладках (МАСТЕР + ВОРКЕР)
+run_gui_master.bat     # только окно мастера
+run_gui_worker.bat     # только окно воркера
+# те же лаунчеры есть ВНУТРИ поставок: Master\run_master_gui.bat, Worker\run_worker_gui.bat
+# (.sh-версии — для Linux/macOS; работают из своей папки: локальная .venv -> родительская .venv -> команда)
+# подробные инструкции к окнам: Master\GUI.md (мастер) и Worker\GUI.md (воркер)
+
 # ОПЦИЯ: внешние векторы для cold-start индукции (плагин; ~350 МБ, кладём ВНЕ проекта)
 #   curl -L -o "%TEMP%\glove.6B.zip" https://huggingface.co/stanfordnlp/glove/resolve/main/glove.6B.zip
 #   распаковать glove.6B.100d.txt в  %USERPROFILE%\.cache\embeddings\  (путь — src/embeddings.py)
 python scripts\run_inductive.py --limit 1000 --epochs 200 --semantic glove    # cat-acc 0.030 vs 0.018 (char)
 ```
 
-Тесты: `pytest -q` → **194 passed, 1 skipped**.
+Тесты: `pytest -q` → **217 passed, 1 skipped**.
 
 > Windows-консоль (cp1251) не печатает `Γ`/кириллицу из отчётов скриптов → задан
 > `PYTHONUTF8=1` в `.env` (подхватывается VS Code и отладкой). В своём терминале:
@@ -236,7 +244,24 @@ python scripts\run_inductive.py --limit 1000 --epochs 200 --semantic glove    # 
 Град-чеки, инварианты, capability, save/load, co-location, рост, WSD и т.д.
 
 ### `models/`
-`models/model_en/` — demo-модель (EN, `animal`, 1000 узлов): `model.npz` + `model.json` (sha256).
+| Каталог | Что это |
+|---|---|
+| `models/model_en/` | demo-модель (EN, `animal`, 1000 узлов): `model.npz` + `model.json` (sha256) |
+| `models/model_en_v2/` | обученная EN-модель после цикла split→train(40 эп)→merge (1001 узел) |
+| `models/model_ru/` | RU-модель (RuWordNet, корень `144174-N` «животное», 451 узел → 452 после слияния) |
+| `models/model_unilan/` | **двуязычная**: EN-дерево (`animal`, 1000 узлов) + леммы OMW/RU-OMW, `lang="multi"` |
+
+Собрать/пересобрать двуязычную модель (EN-дерево + леммы ita/fra/nld/pol + RU):
+
+```powershell
+python scripts\build_unilan.py --root animal --limit 1000 --epochs 40 --out models\model_unilan
+# проверить: «cat», «кошка», «кот», «gatto», «chat» → тот же/соседний узел
+python -m src.cli classify --model models\model_unilan --word кошка
+```
+
+> **Важно:** `unilan` — это **не** слияние EN- и RU-моделей. У WordNet и RuWordNet разные id узлов,
+> поэтому `merge` таких моделей смысла не имеет. В `unilan` русские леммы привязаны к EN-синсетам
+> через межъязыковые соответствия (OMW-1.4 + `omw-ru.tab`), т.е. язык — это алиас узла.
 
 ## 7. Результаты (сводка; подробно — в отчётах основного репозитория)
 

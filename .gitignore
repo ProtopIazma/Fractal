@@ -47,6 +47,7 @@ glove*.txt
 # Части/слитые модели параллельного протокола — рабочие артефакты (см. docs/PARALLEL.md)
 parts/
 work/
+work_*/
 work2/
 _w*
 _wsplit/

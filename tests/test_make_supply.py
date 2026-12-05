@@ -43,6 +43,28 @@ def test_build_supply_code_version_matches():
         assert os.path.isfile(os.path.join(d, launcher))
 
 
+def test_align_tables_makes_columns_equal_width():
+    """Выравнивание таблиц: позиции всех `|` одинаковы во всех строках блока."""
+    mod = _supply_mod()
+    src = ("| a | bbbb |\n"
+           "|---|---|\n"
+           "| cccc | d |\n")
+    out = mod._align_tables(src)
+    lines = out.splitlines()
+    assert len(lines) == 3
+    positions = {tuple(i for i, ch in enumerate(line) if ch == "|") for line in lines}
+    assert len(positions) == 1, out                      # все разделители друг над другом
+    assert lines[1].startswith("| ---")                  # разделитель сохранился
+
+    # ширина ячеек столбца одинаковая (одинаковая длина до второго «|»)
+    first = [line.index("|", 1) for line in lines]
+    assert len(set(first)) == 1
+
+    # код в ``` не трогаем
+    code = "```\n| a | b |\n```\n"
+    assert mod._align_tables(code) == code
+
+
 def test_supply_code_version_matches_runtime():
     """`code_version` поставок совпадает с рантайм-версией (та, что пишется в манифест/проверяет `merge`).
 

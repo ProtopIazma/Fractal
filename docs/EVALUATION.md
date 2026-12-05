@@ -131,7 +131,7 @@ Lesk-baseline, доступен как опция API: `classify/place(..., cont
 
 ```powershell
 .\.venv\Scripts\Activate.ps1
-pytest -q                                             # 185 passed, 1 skipped
+pytest -q                                             # 216 passed, 1 skipped (Windows, Python 3.12.16)
 python scripts\run_model.py --mode info --out models\model_en
 python scripts\run_stage4_k3v2.py --limit 1000              # EN, v2
 python scripts\run_stage4_k3v2.py --lang ru --limit 1000    # RU
