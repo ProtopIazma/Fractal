@@ -9,10 +9,10 @@
 Пример:
     .\\.venv\\Scripts\\python.exe scripts\\fetch_data.py --data-dir data
 
-Скачивает WordNet (nltk_data wordnet.zip), извлекает ``data.noun`` и печатает:
-число синсетов/рёбер, распределение ветвления, ``max_arity`` (=> база q, контракт Q1),
-число корней и глубину после выбора одного родителя (``single_parent``), а также sha256
-архива и файла.
+Скачивает WordNet (nltk_data wordnet.zip), извлекает ``data.noun``/``verb``/``adj``/``adv``
+и печатает: число синсетов/рёбер, распределение ветвления, ``max_arity`` (=> база q, контракт Q1),
+число корней и глубину после ``single_parent``, а также сводку мульти-POS типизированного дерева
+и sha256 архива/файла.
 """
 from __future__ import annotations
 
@@ -48,14 +48,21 @@ def download(url: str, dest: str, overwrite: bool = False, timeout: int = 180) -
     return dest
 
 
-def extract_data_noun(zip_path: str, out_dir: str) -> str:
+def extract_wordnet_data(zip_path: str, out_dir: str) -> str:
+    """Извлечь ВСЕ POS-файлы WordNet (noun/verb/adj/adv); вернуть путь к ``data.noun``."""
     os.makedirs(out_dir, exist_ok=True)
+    wanted = ("data.noun", "data.verb", "data.adj", "data.adv")
+    got = {}
     with zipfile.ZipFile(zip_path) as zf:
-        members = [m for m in zf.namelist() if m.endswith("data.noun")]
-        if not members:
-            raise RuntimeError(f"data.noun не найден в {zip_path}")
-        zf.extract(members[0], out_dir)
-        return os.path.join(out_dir, members[0])
+        for name in zf.namelist():
+            base = os.path.basename(name)
+            if base in wanted:
+                with zf.open(name) as src, open(os.path.join(out_dir, base), "wb") as dst:
+                    dst.write(src.read())
+                got[base] = os.path.join(out_dir, base)
+    if "data.noun" not in got:
+        raise RuntimeError(f"data.noun не найден в {zip_path}")
+    return got["data.noun"]
 
 
 def report(onto) -> None:
@@ -92,9 +99,14 @@ def main() -> int:
     download(WORDNET_URL, zip_path, overwrite=args.overwrite)
     print(f"zip sha256     : {sha256_file(zip_path)}")
 
-    data_noun = extract_data_noun(zip_path, args.data_dir)
+    data_noun = extract_wordnet_data(zip_path, args.data_dir)
     print(f"data.noun sha256: {sha256_file(data_noun)}")
-    report(load_wordnet(os.path.dirname(data_noun)))
+    d = os.path.dirname(data_noun)
+    report(load_wordnet(d))
+    from src.multipos import load_wordnet_multipos, node_type       # noqa: E402
+    mo = load_wordnet_multipos(d)
+    cnt = collections.Counter(node_type(mo, n) for n in mo.node_ids if not n.startswith("__"))
+    print(f"multipos nodes : {mo.n_nodes}   types={dict(cnt)}")
     return 0
 
 

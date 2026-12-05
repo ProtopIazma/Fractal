@@ -22,7 +22,7 @@
 понятий**, вложенном в **линию Берковича**. Дерево берётся из онтологии (WordNet / RuWordNet),
 но может **расти** при обучении.
 
-**Подзадачи (1–10 — геометрия слов; 11–14 — векторный слой, реализованы):**
+**Подзадачи (1–10 — геометрия слов; 11–15 — векторный слой, реализованы):**
 1. Онтология как цель обучения (дистанция дерева) + непрерывный уровень (континуум Берковича).
 2. Преодолеть конкурента **Poincaré** (гиперболические эмбеддинги).
 3. Точное **слияние/деление** обученных поддеревьев (параллелизм на разных машинах).
@@ -42,6 +42,8 @@
     перестановка ролей различима, порядок слов — нет (`phrase_vector`).
 14. **Глобальный вектор `G`**: безпотерянная фрактальная грамматика с указателями
     (`value(decode(encode(f))) == value(f)`, MDL «указатель vs инлайн»; `global_vector`).
+15. **Мульти-POS типовое дерево** (entity/action/property/manner): единая онтология всех
+    частей речи с типовым корнем — `multipos` (EN WordNet + RU RuWordNet).
 
 ---
 
@@ -170,6 +172,13 @@ G (указатели) ─── безпотерянная фрактальна
 поиска. Фрактальность/неограниченность наследуют I11 (перемасштаб `q`) и рост словаря.
 Спецификация — `docs/SPEC_VECTORS.md`.
 
+**Типовой корень (мульти-POS, `src/multipos.py`).** Единая онтология всех частей речи:
+`__root__ → {entity, action, property, manner} → синсеты POS`. Тип — **грубейшее различение**
+(первый разряд); `type_features` даёт признак `type:*`. EN-ids пространствуются по POS
+(`n:00001740` ≠ `v:00001740`); DAG→лес редукцией `single_parent` (у прилагательных `&` даёт
+циклы). Доступно (из `data/`): EN — entity 82115 / action 13767 / property 18156 / manner 3621;
+RU — N 29296 / V 7521 / A 12896.
+
 ---
 
 ## 4. Данные (включены — работа офлайн)
@@ -260,7 +269,7 @@ ok = cf.vector("00007846") + cf.feature_vector("male") == cf.vector("09624168") 
 print("|person| + |male| == |male person| :", ok)
 ```
 
-Тесты: `pytest -q` → **243 passed, 1 skipped**.
+Тесты: `pytest -q` → **250 passed, 1 skipped**.
 
 > Windows-консоль (cp1251) не печатает `Γ`/кириллицу из отчётов скриптов → задан
 > `PYTHONUTF8=1` в `.env` (подхватывается VS Code и отладкой). В своём терминале:
@@ -300,6 +309,7 @@ print("|person| + |male| == |male person| :", ok)
 | `fractal_features.py` | **Признаки понятий** (DAG + глоссы): `|понятие| = Σ |признак|`, конъюнкция сохраняется (`FeatureBasis`/`ConceptFeatures`) |
 | `phrase_vector.py` | **Фразовый вектор** (роли = блоки): `|объект|+|действие|+|субъект|`, да/нет, ролевая метрика `max` (`PhraseLayout`) |
 | `global_vector.py` | **Глобальный вектор `G`**: безпотерянная фрактальная грамматика с указателями (словарь форм; `encode`/`record`/`decode`/`value`, MDL) |
+| `multipos.py` | **Мульти-POS типовое дерево** (`__root__→entity/action/property/manner→синсеты`): загрузка EN WordNet и RU RuWordNet, `node_type`/`type_features`, пространство имён по POS |
 
 ### `scripts/` — запуск и данные
 | Файл | Назначение |
@@ -317,9 +327,10 @@ print("|person| + |male| == |male person| :", ok)
 | `run_stage4_combine.py`/`run_stage4_recursive.py`/`run_stage4_invariants.py` | combine / рекурсия / инварианты |
 | `fetch_*.py` | Скачивание WordNet / RuWordNet / OMW / RU-OMW |
 
-### `tests/` — 35 файлов тестов
+### `tests/` — 36 файлов тестов
 Град-чеки, инварианты, capability, save/load, co-location, рост, WSD и векторный слой
-(`test_fractal_vector`, `test_fractal_features`, `test_phrase_vector`, `test_global_vector`).
+(`test_fractal_vector`, `test_fractal_features`, `test_phrase_vector`, `test_global_vector`,
+`test_multipos`).
 
 ### `models/`
 | Каталог | Что это |
