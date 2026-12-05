@@ -1,0 +1,142 @@
+# ==============================================================================
+# ФАЙЛ: global_vector.py
+# НАЗНАЧЕНИЕ: Глобальный вектор G: безпотерянная фрактальная грамматика с указателями.
+# Проект: p-адический ИИ — слова на p-адическом дереве Берковича.
+# Подробности — docs/SPEC_VECTORS.md.
+# ==============================================================================
+"""Глобальный вектор ``G`` — безпотерянная фрактальная грамматика с **указателями**.
+
+Слово/фраза — **форма** над алгеброй ``FractalVector`` (``Z_q^D``). Форма рекурсивна:
+
+  * ``("s", role, coords)`` — атом-слот: вектор филлера, размещённый в блоке роли;
+  * ``("p", *slots)``       — фраза: сумма слотов (прямая сумма блоков);
+  * ``("R", id)``           — **указатель** (back-reference) на уже сохранённую форму ``G``.
+
+``G`` — растущий словарь форм (``defs``). ``encode`` **сжимает** форму в программу
+указателей (что уже в словаре — ссылка, что ново — инлайн); ``record`` добавляет форму
+(и её подформы) в словарь; ``decode`` **разворачивает** программу обратно; ``value``
+вычисляет вектор.
+
+Инвариант (безпотерянность): ``value(decode(encode(f))) == value(f)`` **точно** (алгебра
+точная). MDL: подформа становится указателем, только если она **уже в словаре** (порог
+``min_ref_size``). Фрактальность/неограниченность: словарь растёт, повторы ссылаются
+(как в архиваторе); указатель = адрес-индекс, разворот = инлайн.
+Спецификация — ``docs/SPEC_VECTORS.md``.
+"""
+from __future__ import annotations
+
+from typing import Dict, List
+
+from src.fractal_vector import FractalVector
+from src.padic_base import require_prime
+
+__all__ = ["GlobalVector"]
+
+Form = tuple
+
+
+class GlobalVector:
+    """Растущий словарь форм ``G`` + сжатие/разворот указателей над ``FractalVector``."""
+
+    def __init__(self, q: int, min_ref_size: int = 1):
+        self.q = require_prime(q, name="q")
+        self.min_ref_size = int(min_ref_size)
+        self.defs: List[Form] = []                 # id -> форма
+        self._index: Dict[Form, int] = {}          # форма -> id
+
+    # ---- сборка форм ----
+
+    def slot(self, role: str, vec: FractalVector) -> Form:
+        """Атом-слот: вектор ``vec`` (уже размещён в блоке роли) как форма."""
+        if int(vec.q) != self.q:
+            raise ValueError("база q вектора не совпадает с G")
+        return ("s", str(role), tuple(int(x) for x in vec.coords))
+
+    def phrase(self, *slots: Form) -> Form:
+        """Фраза из слотов (сумма; дети канонически упорядочены)."""
+        if not slots:
+            raise ValueError("пустая фраза")
+        return self._norm(("p",) + tuple(slots))
+
+    def form_of(self, layout, slots: Dict[str, str]) -> Form:
+        """Собрать форму фразы из раскладки ``phrase_vector.PhraseLayout`` и ``slots``."""
+        return self.phrase(*[self.slot(r, layout.role_vector(r, w))
+                             for r, w in sorted(slots.items())])
+
+    @staticmethod
+    def _norm(form: Form) -> Form:
+        if form and form[0] == "p":
+            return ("p",) + tuple(sorted(form[1:], key=repr))
+        return form
+
+    # ---- размер / статистика ----
+
+    def size(self, form: Form) -> int:
+        """Число узлов формы (``p`` — 1 + дети; ``s``/``R`` — 1)."""
+        if form[0] == "p":
+            return 1 + sum(self.size(c) for c in form[1:])
+        return 1
+
+    def n_refs(self, prog: Form) -> int:
+        """Число указателей ``R`` в программе."""
+        if prog[0] == "R":
+            return 1
+        if prog[0] == "p":
+            return sum(self.n_refs(c) for c in prog[1:])
+        return 0
+
+    def stats(self) -> dict:
+        return {"n_forms": len(self.defs), "q": self.q, "min_ref_size": self.min_ref_size}
+
+    # ---- словарь ----
+
+    def record(self, form: Form) -> int:
+        """Добавить форму (и её подформы) в словарь ``G``; вернуть id."""
+        form = self._norm(form)
+        if form in self._index:
+            return self._index[form]
+        if form[0] == "p":
+            for c in form[1:]:
+                self.record(c)
+        self._index[form] = len(self.defs)
+        self.defs.append(form)
+        return self._index[form]
+
+    def has(self, form: Form) -> bool:
+        return self._norm(form) in self._index
+
+    # ---- сжатие / разворот ----
+
+    def encode(self, form: Form) -> Form:
+        """Сжать форму в программу указателей по текущему словарю ``G``."""
+        return self._compress(self._norm(form))
+
+    def _compress(self, form: Form) -> Form:
+        form = self._norm(form)
+        if form in self._index and self.size(form) >= self.min_ref_size:
+            return ("R", self._index[form])
+        if form[0] == "p":
+            return ("p",) + tuple(self._compress(c) for c in form[1:])
+        return form
+
+    def decode(self, prog: Form) -> Form:
+        """Развернуть программу указателей обратно в полную форму."""
+        tag = prog[0]
+        if tag == "R":
+            return self.decode(self.defs[prog[1]])
+        if tag == "p":
+            return ("p",) + tuple(self.decode(c) for c in prog[1:])
+        return prog
+
+    def value(self, prog: Form) -> FractalVector:
+        """Вычислить вектор формы/программы (сумма слотов)."""
+        tag = prog[0]
+        if tag == "R":
+            return self.value(self.defs[prog[1]])
+        if tag == "s":
+            return FractalVector(prog[2], self.q)
+        vals = [self.value(c) for c in prog[1:]]
+        total = vals[0]
+        for v in vals[1:]:
+            total = total + v
+        return total
