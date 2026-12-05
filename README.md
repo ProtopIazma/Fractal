@@ -131,6 +131,11 @@ BerkovichModel ── save/load (sha256) · classify(word) · place(word) · gam
 
 ## 5. Установка и запуск
 
+> **Синхронизация между компьютерами** (Dropbox + Git, без архивов и ручного копирования):
+> см. `SETUP.md`. Первичная настройка на новой машине — одной командой:
+> `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\bootstrap.ps1`
+> (создаёт `.venv`, ставит зависимости, проверяет `data/`, гоняет тесты).
+
 ```powershell
 # запускать из КОРНЯ проекта (эта папка: src/, scripts/, tests/, data/, models/)
 # создать окружение Python 3.12 и поставить зависимости:
