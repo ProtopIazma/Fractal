@@ -138,8 +138,9 @@ BerkovichModel ── save/load (sha256) · classify(word) · place(word) · gam
 
 ```powershell
 # запускать из КОРНЯ проекта (эта папка: src/, scripts/, tests/, data/, models/)
-# создать окружение Python 3.12 и поставить зависимости:
-uv venv --python 3.12 .venv            # или: py -3.12 -m venv .venv
+# venv держим ВНЕ Dropbox (иначе 311 МБ уходят в облако), в проекте — junction .venv:
+uv venv "$env:LOCALAPPDATA\fractal-ai-venv" --python 3.12
+cmd /c mklink /J .venv "%LOCALAPPDATA%\fractal-ai-venv"
 .\.venv\Scripts\Activate.ps1           # (в Dropbox uv требует UV_LINK_MODE=copy)
 pip install -r requirements.txt        # или: uv pip install -r requirements.txt --link-mode=copy
 pytest -q                              # тесты

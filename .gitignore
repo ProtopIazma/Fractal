@@ -5,6 +5,7 @@
 
 # Виртуальные окружения
 .venv/
+.venv_trash_*/
 venv/
 env/
 
