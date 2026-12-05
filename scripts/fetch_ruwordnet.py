@@ -2,7 +2,7 @@
 # ФАЙЛ: fetch_ruwordnet.py
 # НАЗНАЧЕНИЕ: Скачать RuWordNet SQLite.
 # Проект: p-адический ИИ — слова на p-адическом дереве Берковича.
-# Подробности — app/README.md.
+# Подробности — README.md.
 # ==============================================================================
 """Скачать RuWordNet SQLite (avidale/python-ruwordnet) в ``data/ruwordnet/ruwordnet.db``.
 

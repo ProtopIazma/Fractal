@@ -4,6 +4,11 @@
 и что осталось непроверенным. Отдельные протоколы подробнее — в `docs/K3_V2_CRITERION.md`
 и README §7/§8.
 
+> **Новый этап — векторный слой (алгебра слов/предложений).** Слова/предложения как векторы `Z_q^D`
+> (`|человек| + |мужской_пол| = |мужчина|`, фразовый вектор, глобальный `G`) — спецификация
+> `docs/SPEC_VECTORS.md`; код — `src/fractal_vector.py`, `src/fractal_features.py`, `src/phrase_vector.py`.
+> Метрики этого слоя **ещё не измерялись** (как и WSD): числа ниже относятся к **геометрии** (Stage 4).
+
 ## 0. Принцип
 1. Сравнивать модели можно **только при равной информации** (иначе сравнение нечестно и помечается).
 2. Любое число должно воспроизводиться **командой из репозитория**; «frozen» — это текст критерия
@@ -131,7 +136,7 @@ Lesk-baseline, доступен как опция API: `classify/place(..., cont
 
 ```powershell
 .\.venv\Scripts\Activate.ps1
-pytest -q                                             # 216 passed, 1 skipped (Windows, Python 3.12.16)
+pytest -q                                             # 237 passed, 1 skipped (Windows, Python 3.12.16)
 python scripts\run_model.py --mode info --out models\model_en
 python scripts\run_stage4_k3v2.py --limit 1000              # EN, v2
 python scripts\run_stage4_k3v2.py --lang ru --limit 1000    # RU

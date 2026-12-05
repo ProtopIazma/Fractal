@@ -2,7 +2,7 @@
 # ФАЙЛ: padic_opt.py
 # НАЗНАЧЕНИЕ: p-адические примитивы: vp/canonicalize/STE, Беркович-точка тип-1, SGD/Adam.
 # Проект: p-адический ИИ — слова на p-адическом дереве Берковича.
-# Подробности — app/README.md.
+# Подробности — README.md.
 # ==============================================================================
 """
 Minimal numpy implementation of p-adic parameter optimization on the Berkovich line.

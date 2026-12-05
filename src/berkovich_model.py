@@ -2,7 +2,7 @@
 # ФАЙЛ: berkovich_model.py
 # НАЗНАЧЕНИЕ: Runnable-модель: save/load(sha256), classify, place, gamma_relax, split_into_models/merge.
 # Проект: p-адический ИИ — слова на p-адическом дереве Берковича.
-# Подробности — app/README.md.
+# Подробности — README.md.
 # ==============================================================================
 """Runnable p-адическая Беркович-модель: дерево + обученный энкодер + save/load + classify(word).
 

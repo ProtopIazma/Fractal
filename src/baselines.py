@@ -2,7 +2,7 @@
 # ФАЙЛ: baselines.py
 # НАЗНАЧЕНИЕ: Baselines: random / one-hot+Euclid / co-occurrence+PCA / Poincaré.
 # Проект: p-адический ИИ — слова на p-адическом дереве Берковича.
-# Подробности — app/README.md.
+# Подробности — README.md.
 # ==============================================================================
 """Baselines для Stage 4 (numpy/scipy/stdlib; без torch/nltk/networkx).
 

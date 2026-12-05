@@ -2,7 +2,7 @@
 # ФАЙЛ: fetch_ru_omw.py
 # НАЗНАЧЕНИЕ: Скачать RU-OMW (wn-wikt-rus.tab).
 # Проект: p-адический ИИ — слова на p-адическом дереве Берковича.
-# Подробности — app/README.md.
+# Подробности — README.md.
 # ==============================================================================
 """Скачать RU-OMW (Russian Wiktionary OMW) → ``data/omw-ru.tab`` (формат ``<synset>\trus:lemma\t<слово>``)."""
 from __future__ import annotations
