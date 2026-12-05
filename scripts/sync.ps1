@@ -25,7 +25,9 @@ param(
     [string]$Message = ''
 )
 
-$ErrorActionPreference = 'Stop'
+# Native tools (git/uv) write progress to stderr: with 'Stop' PowerShell turns that
+# into a terminating error, so we keep 'Continue' and check exit codes explicitly.
+$ErrorActionPreference = 'Continue'
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
 $problems = New-Object System.Collections.Generic.List[string]
@@ -117,7 +119,9 @@ if ($Push) {
         Ok 'nothing to commit'
     } else {
         $msgFile = Join-Path $env:TEMP ('commit_msg_' + [guid]::NewGuid().ToString('N') + '.txt')
-        Set-Content -LiteralPath $msgFile -Value $msg -Encoding utf8
+        # no BOM: otherwise it becomes part of the commit message
+        [System.IO.File]::WriteAllText($msgFile, $msg + "`r`n",
+            (New-Object System.Text.UTF8Encoding($false)))
         & git commit -F $msgFile 2>&1 | ForEach-Object { Write-Host ('  ' + $_) }
         $commitCode = $LASTEXITCODE
         Remove-Item -LiteralPath $msgFile -Force -ErrorAction SilentlyContinue
