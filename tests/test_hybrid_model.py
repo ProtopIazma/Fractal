@@ -60,3 +60,12 @@ def test_sentence_memory_delegate():
     h.remember({"pred": "see", "agent": "dog", "patient": "cat"}, "b")
     assert h.recall({"pred": "see", "agent": "dog", "patient": "cat"})[0][0] == "b"
     assert h.info()["geometry"]["n_nodes"] == h.tree.n_nodes
+
+
+def test_place_with_type_filter():
+    """Тип как грубый фильтр размещения: кандидаты аннотируются и фильтруются."""
+    h = _hybrid()
+    r = h.place("cat", type="entity")
+    assert r and all(c["type_match"] for c in r)             # тип совпал -> отобраны
+    r2 = h.place("cat", type="action")
+    assert r2 and not any(c["type_match"] for c in r2)       # нет совпадений -> все с пометкой
