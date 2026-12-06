@@ -1,0 +1,83 @@
+# ==============================================================================
+# ФАЙЛ: word_vectors.py
+# НАЗНАЧЕНИЕ: Мост «слова -> векторы»: лемма -> синсет(ы) -> признаки+тип -> FractalVector.
+# Проект: p-адический ИИ — слова на p-адическом дереве Берковича.
+# Подробности — docs/SPEC_VECTORS.md.
+# ==============================================================================
+"""Слова -> векторы: лемма -> синсет(ы) -> признаки + тип -> ``FractalVector``.
+
+Строится из **типизированной** онтологии (``multipos``) и лексикона признаков:
+  * признаки понятия — ``fractal_features.concept_feature_sets`` (глоссы + леммы, наследование DAG);
+  * тип понятия — ``multipos.type_features`` (``type:entity``/``action``/…);
+  * леммы синсета -> поверхностные формы: у слова признаки = объединение признаков его синсетов
+    (полисемия — суперпозиция смыслов).
+
+Результат — ``ConceptFeatures``, ключ которого — **слово** (лемма), поэтому ``PhraseLayout``
+и ``FractalMemory`` работают с естественными словами (``wv.vector("cat")``).
+"""
+from __future__ import annotations
+
+from typing import Iterable, List, Optional
+
+from src.fractal_features import ConceptFeatures, concept_feature_sets
+from src.multipos import ROOT, load_ruwordnet_multipos, load_wordnet_multipos, type_features
+
+__all__ = ["WordVectors"]
+
+
+class WordVectors:
+    """Векторы слов из типизированной онтологии + лексикона признаков."""
+
+    def __init__(self, ontology, lexicon: Iterable[str],
+                 ids: Optional[Iterable[str]] = None, mode: str = "onehot"):
+        self.ontology = ontology
+        self.lexicon = {str(w).lower() for w in lexicon}
+        self.mode = mode
+        if ids is None:
+            ids = [n for n in ontology.node_ids if not n.startswith("__")]
+        self._ids = list(ids)
+        feat_id = concept_feature_sets(ontology, self._ids, self.lexicon)
+        type_f = type_features(ontology)
+        lemma_feats: dict = {}
+        self._senses: dict = {}
+        for sid in self._ids:
+            feats = set(feat_id.get(sid, frozenset())) | set(type_f.get(sid, frozenset()))
+            for lem in ontology.labels.get(sid, ()):
+                w = str(lem).strip().lower()
+                if not w:
+                    continue
+                lemma_feats.setdefault(w, set()).update(feats)
+                self._senses.setdefault(w, []).append(sid)
+        self.concepts = ConceptFeatures(lemma_feats, mode=mode)
+
+    # ---- доступ ----
+
+    @property
+    def words(self):
+        return tuple(self.concepts.feature_sets)
+
+    def has(self, word: str) -> bool:
+        return self.concepts.has(str(word).strip().lower())
+
+    def senses(self, word: str) -> List[str]:
+        return list(self._senses.get(str(word).strip().lower(), []))
+
+    def vector(self, word: str):
+        return self.concepts.vector(str(word).strip().lower())
+
+    def layout(self, roles=("pred", "agent", "patient"), flags=("question",)):
+        """``PhraseLayout`` поверх этих слов (без импорта наружу — ленивый импорт)."""
+        from src.phrase_vector import PhraseLayout
+        return PhraseLayout(self.concepts, roles=roles, flags=flags)
+
+    # ---- фабрики ----
+
+    @classmethod
+    def from_wordnet(cls, path: str, lexicon: Iterable[str],
+                     ids: Optional[Iterable[str]] = None, mode: str = "onehot") -> "WordVectors":
+        return cls(load_wordnet_multipos(path), lexicon, ids=ids, mode=mode)
+
+    @classmethod
+    def from_ruwordnet(cls, db_path: str, lexicon: Iterable[str],
+                       ids: Optional[Iterable[str]] = None, mode: str = "onehot") -> "WordVectors":
+        return cls(load_ruwordnet_multipos(db_path), lexicon, ids=ids, mode=mode)
