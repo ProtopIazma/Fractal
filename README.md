@@ -182,6 +182,8 @@ RU — N 29296 / V 7521 / A 12896.
 
 **Слова → векторы** (`src/word_vectors.py`): лемма → синсет(ы) → признаки+тип → `FractalVector`
 (полисемия — суперпозиция смыслов); `PhraseLayout`/`FractalMemory` работают с естественными словами.
+**Интеграция** (`src/hybrid_model.py`): `HybridModel` объединяет геометрию (`BerkovichModel`) и
+алгебру (`VectorModel`) — `explain(word)` даёт узлы дерева + тип/вектор одним ответом.
 
 ---
 
@@ -273,7 +275,7 @@ ok = cf.vector("00007846") + cf.feature_vector("male") == cf.vector("09624168") 
 print("|person| + |male| == |male person| :", ok)
 ```
 
-Тесты: `pytest -q` → **270 passed, 1 skipped**.
+Тесты: `pytest -q` → **273 passed, 1 skipped**.
 
 > Windows-консоль (cp1251) не печатает `Γ`/кириллицу из отчётов скриптов → задан
 > `PYTHONUTF8=1` в `.env` (подхватывается VS Code и отладкой). В своём терминале:
@@ -319,6 +321,7 @@ print("|person| + |male| == |male person| :", ok)
 | `word_vectors.py` | **Слова → векторы**: лемма → синсет(ы) → признаки+тип → `FractalVector`; фабрики из EN WordNet / RU RuWordNet |
 | `vector_scale.py` | **Масштабные агрегаты** векторного слоя (распределения `d_p`, `recall@1`) |
 | `vector_model.py` | **Фасад `VectorModel`**: один объект над слоем (слова → векторы → предложения → память `G`); фабрики из EN WordNet / RU RuWordNet |
+| `hybrid_model.py` | **Адаптер `HybridModel`**: геометрия (`BerkovichModel`) + алгебра (`VectorModel`) в одном доступе (`classify`/`vector`/`sentence`/`remember`/`explain`) |
 
 ### `scripts/` — запуск и данные
 | Файл | Назначение |
@@ -339,11 +342,11 @@ print("|person| + |male| == |male person| :", ok)
 | `run_stage4_combine.py`/`run_stage4_recursive.py`/`run_stage4_invariants.py` | combine / рекурсия / инварианты |
 | `fetch_*.py` | Скачивание WordNet / RuWordNet / OMW / RU-OMW |
 
-### `tests/` — 41 файл тестов
+### `tests/` — 42 файла тестов
 Град-чеки, инварианты, capability, save/load, co-location, рост, WSD и векторный слой
 (`test_fractal_vector`, `test_fractal_features`, `test_phrase_vector`, `test_global_vector`,
 `test_multipos`, `test_vector_eval`, `test_fractal_memory`, `test_word_vectors`, `test_vector_scale`,
-`test_vector_model`).
+`test_vector_model`, `test_hybrid_model`).
 
 ### `models/`
 | Каталог | Что это |

@@ -1,0 +1,62 @@
+# ==============================================================================
+# ФАЙЛ: test_hybrid_model.py
+# НАЗНАЧЕНИЕ: Тесты адаптера HybridModel (геометрия BerkovichModel + алгебра VectorModel).
+# Проект: p-адический ИИ — слова на p-адическом дереве Берковича.
+# ==============================================================================
+"""Тесты ``hybrid_model``: единый доступ к геометрии и алгебре."""
+
+from src.berkovich_encoder import BerkovichEncoder
+from src.berkovich_model import BerkovichModel
+from src.hybrid_model import HybridModel
+from src.multipos import build_typed_ontology
+from src.ontology_io import Ontology
+from src.padic_object import build_padic_tree
+from src.vector_model import VectorModel
+
+
+def _geometry() -> BerkovichModel:
+    onto = Ontology(
+        name="t", node_ids=("entity", "animal", "cat", "dog"),
+        labels={"entity": ("entity",), "animal": ("animal",),
+                "cat": ("cat", "кошка"), "dog": ("dog",)},
+        parents={"entity": (), "animal": ("entity",), "cat": ("animal",), "dog": ("animal",)},
+    )
+    t = build_padic_tree(onto, synthetic_root=False)
+    enc = BerkovichEncoder(t.n_nodes, dim=max(2, t.max_depth), q=t.q, seed=0)
+    return BerkovichModel(t, enc, lang="en", root="entity")
+
+
+def _algebra() -> VectorModel:
+    mp = build_typed_ontology([
+        ({"n:1": ["cat", "кошка"]}, {"n:1": []}, {"n:1": "a small feline"}, "entity"),
+        ({"n:2": ["dog"]}, {"n:2": []}, {"n:2": "a canine"}, "entity"),
+        ({"v:1": ["see"]}, {"v:1": []}, {"v:1": "to perceive"}, "action"),
+    ])
+    return VectorModel(mp, {"feline", "canine", "perceive"})
+
+
+def _hybrid() -> HybridModel:
+    return HybridModel(_geometry(), _algebra())
+
+
+def test_geometry_and_algebra_access():
+    h = _hybrid()
+    assert h.classify("cat")                            # геометрия: узел найден
+    assert h.has("cat") and h.type("cat") == "entity"   # алгебра: слово есть, тип
+    v = h.vector("cat")
+    assert v is not None and not v.is_zero()
+
+
+def test_explain_combines():
+    h = _hybrid()
+    rec = h.explain("cat")
+    assert rec["in_algebra"] and rec["type"] == "entity"
+    assert rec["geometry"] and rec["support"] > 0
+
+
+def test_sentence_memory_delegate():
+    h = _hybrid()
+    h.remember({"pred": "see", "agent": "cat", "patient": "dog"}, "a")
+    h.remember({"pred": "see", "agent": "dog", "patient": "cat"}, "b")
+    assert h.recall({"pred": "see", "agent": "dog", "patient": "cat"})[0][0] == "b"
+    assert h.info()["geometry"]["n_nodes"] == h.tree.n_nodes
