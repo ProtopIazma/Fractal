@@ -39,6 +39,7 @@ class FractalMemory:
         self._vecs: List[FractalVector] = []
         self._labels: List[Optional[str]] = []
         self._forms: List[tuple] = []
+        self._groups: List[Optional[int]] = []           # группа записи (для split/merge)
 
     def __len__(self) -> int:
         return len(self._vecs)
@@ -55,7 +56,8 @@ class FractalMemory:
                 total = v if total is None else total + v
         return total
 
-    def remember(self, slots: Dict[str, str], label: Optional[str] = None) -> int:
+    def remember(self, slots: Dict[str, str], label: Optional[str] = None,
+                 group: Optional[int] = None) -> int:
         """Записать фразу в ``G`` и в индекс; вернуть её позицию (id)."""
         form = self.gv.form_of(self.layout, slots)
         self.gv.record(form)
@@ -63,6 +65,7 @@ class FractalMemory:
         self._vecs.append(self.layout.encode(slots))
         self._slots.append(dict(slots))
         self._labels.append(label)
+        self._groups.append(group)
         return len(self._vecs) - 1
 
     def _matrix(self) -> np.ndarray:
@@ -83,17 +86,23 @@ class FractalMemory:
         return np.asarray(cols, dtype=int)
 
     def recall(self, slots: Dict[str, str], k: int = 1,
-               partial: bool = True) -> List[Tuple[Optional[str], float]]:
+               partial: bool = True, group: Optional[int] = None) -> List[Tuple[Optional[str], float]]:
         """Ближайшие ``k`` фраз по РОЛЯМ запроса (векторизовано; ранжирование по ``v_q``).
 
         ``partial=True`` — сравниваются только роли, присутствующие в ``slots`` (пропущенные —
-        «джокер»); ``partial=False`` — все разряды вектора. Ранжируем по индексу первого различия
-        ``v_q`` (``-1`` = совпадение), а НЕ по float ``q**(-v_q)``: при глубоком различии float
-        **уходит в 0** (underflow), и точное совпадение могло бы проиграть по порядку.
+        «джокер»); ``partial=False`` — все разряды вектора. ``group`` — ограничить одной группой
+        (для точной декомпозиции: ``recall(..., group=g)`` == поиск в ``split``-части ``g``).
+        Ранжируем по индексу первого различия ``v_q`` (``-1`` = совпадение), а НЕ по float
+        ``q**(-v_q)`` (при глубоком различии float уходит в 0 — underflow).
         """
         n = len(self._vecs)
         if n == 0:
             return []
+        rows = None
+        if group is not None:
+            rows = np.array([i for i, g in enumerate(self._groups) if g == group], dtype=int)
+            if rows.size == 0:
+                return []
         q = self.layout.encode(slots).coords
         if partial:
             cols = self._cols(tuple(slots))
@@ -102,12 +111,16 @@ class FractalMemory:
         else:
             qsub = q
             M = self._matrix()
+        if rows is not None:
+            M = M[rows]
         diff = (M != qsub[None, :])
         anyd = diff.any(axis=1)
         vq = np.where(anyd, np.argmax(diff, axis=1), -1)
         order = np.argsort(vq, kind="stable")[:max(1, int(k))]
         dists = np.where(vq >= 0, np.float_power(self.layout.q, -np.maximum(vq, 0)), 0.0)
-        return [(self._labels[int(i)], float(dists[int(i)])) for i in order]
+        dv = dists[order]
+        idx = rows[order] if rows is not None else order
+        return [(self._labels[int(i)], float(d)) for i, d in zip(idx, dv)]
 
     def recall_superposition(self, slots: Dict[str, str], k: int = 1) -> List[Tuple[Optional[str], float]]:
         """Ближайшие ``k`` фраз по суперпозиции (мешок слов) — роли теряются."""
@@ -118,6 +131,50 @@ class FractalMemory:
 
     def stats(self) -> dict:
         return {"n_phrases": len(self), "n_forms": len(self.gv.defs), "q": self.layout.q}
+
+    # ---- параллелизм: разбиение/слияние (точная декомпозиция I12/I13) ----
+
+    def _rebuild_gv(self) -> None:
+        self.gv = GlobalVector(self.layout.q)
+        for f in self._forms:
+            self.gv.record(f)
+
+    def split(self, k: int, seed: int = 0) -> List["FractalMemory"]:
+        """Разбить память на ``k`` независимых частей (дизъюнктные подмножества; у каждой свой ``G``)."""
+        n = len(self._vecs)
+        k = max(1, min(int(k), n)) if n else 1
+        rng = np.random.default_rng(seed)
+        order = rng.permutation(n)
+        parts = [FractalMemory(self.layout) for _ in range(k)]
+        for pos, i in enumerate(order):
+            g = pos % k
+            p = parts[g]
+            i = int(i)
+            p._vecs.append(self._vecs[i]); p._labels.append(self._labels[i])
+            p._slots.append(self._slots[i]); p._forms.append(self._forms[i])
+            p._groups.append(g)
+        for p in parts:
+            p._Mcache = None
+            p._rebuild_gv()
+        return parts
+
+    @staticmethod
+    def merge(memories) -> "FractalMemory":
+        """Слить части: все записи сохранены, у каждой — её ``group``.
+
+        Точная декомпозиция: ``merged.recall(..., group=g)`` == ``parts[g].recall(...)``.
+        """
+        memories = list(memories)
+        if not memories:
+            raise ValueError("нет частей для слияния")
+        out = FractalMemory(memories[0].layout)
+        for m in memories:
+            out._vecs.extend(m._vecs); out._labels.extend(m._labels)
+            out._slots.extend(m._slots); out._forms.extend(m._forms)
+            out._groups.extend(m._groups)
+        out._Mcache = None
+        out._rebuild_gv()
+        return out
 
     def vectors(self) -> List[FractalVector]:
         """Копия списка векторов сохранённых фраз (для агрегатов/оценки)."""

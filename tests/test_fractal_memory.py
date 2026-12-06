@@ -84,3 +84,21 @@ def test_recall_exact_first_under_underflow():
     m.remember({"pred": "see", "agent": "dog"}, "dog")    # индекс 0
     m.remember({"pred": "see", "agent": "cat"}, "cat")    # индекс 1
     assert m.recall({"pred": "see", "agent": "cat"})[0][0] == "cat"
+
+
+def test_split_merge_exact_decomposition():
+    """split/merge: части независимы, слияние восстанавливает всё, поиск по группе == в части."""
+    L = PhraseLayout(ConceptFeatures(_FEATS))
+    m = FractalMemory(L)
+    for i, s in enumerate((_S1, _S2, _S3)):
+        m.remember(s, f"p{i}")
+    parts = m.split(3, seed=0)
+    assert sum(len(p) for p in parts) == 3
+    for g, p in enumerate(parts):
+        assert p.gv is not None and len(p) == 1
+        assert p.recall(p._slots[0], k=1)[0][0] == p._labels[0]     # поиск внутри части
+    merged = FractalMemory.merge(parts)
+    assert len(merged) == 3
+    for g, p in enumerate(parts):                                    # точная декомпозиция
+        assert merged.recall(p._slots[0], k=1, group=g)[0][0] == p._labels[0]
+    assert merged.recall(_S1, k=1)[0][0] == "p0"                     # и без фильтра точное находится
