@@ -217,3 +217,7 @@ class FractalMemory:
     def slots_list(self) -> List[Dict[str, str]]:
         """Копия списка слотов сохранённых фраз."""
         return list(self._slots)
+
+    def forms(self) -> List[tuple]:
+        """Копия списка форм сохранённых фраз (для оценки сжатия)."""
+        return list(self._forms)

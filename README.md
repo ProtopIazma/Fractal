@@ -358,6 +358,7 @@ print("|person| + |male| == |male person| :", ok)
 | `run_sentence_demo_ru.py` | RU end-to-end (RuWordNet): слова → роли (`adj_pos=post`) → вектор → `G` → слова |
 | `run_mdl_eval.py` | MDL «указатель vs инлайн»: экономика сжатия `G` (порог повторов, `min_ref_size`) |
 | `run_batch_demo.py` | Сводный отчёт EN+RU: роли/модификаторы/`G`/реконструкция одной командой |
+| `run_corpus_eval.py` | Крупный корпус: тысячи предложений → `G`/память; сжатие/`recall` от объёма (+`--save`) |
 | `run_vector_demo.py` | Демо векторного слоя на реальных словах (слова → предложения → память) |
 | `run_stage4_combine.py`/`run_stage4_recursive.py`/`run_stage4_invariants.py` | combine / рекурсия / инварианты |
 | `fetch_*.py` | Скачивание WordNet / RuWordNet / OMW / RU-OMW |
@@ -553,6 +554,12 @@ python -m src.cli classify --model models\model_unilan --word кошка
 RU RuWordNet): роли, модификаторы (EN `pre` → `agent = [big, dog]`; RU `post` →
 `patient = [большой, кошка]`), запись в `G`, безпотерянная реконструкция (со-локация) и `recall@1`
 — корректно для **обоих** языков.
+
+**Крупный корпус** (`scripts\run_corpus_eval.py --n 500`, 50% повторов): `distinct` растёт до
+**253/500**, `G` до **817 форм**, `prog/form = 0.25`, `recall@1 ≈ 0.5` (совпадающие предложения
+неразличимы — точный по метке recall ограничен долей дублей). Честно: при больших объёмах слоты
+хранят полный вектор раскладки (`dim ≈` тысячи) ⇒ прогон тяжёлый; для масштаба нужна **блочная**
+(а не полная) запись слотов.
 
 ## 8. Ограничения (честно)
 - no-leak режим — паритет/край с Poincaré; routing из видимого графа не помогает (был утечкой).
