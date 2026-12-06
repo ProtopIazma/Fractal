@@ -45,11 +45,13 @@ def word_proxies(cf, synonyms, hypernyms, unrelated) -> Dict[str, float]:
 def _bag(layout, slots: Dict[str, str]):
     """Мешок слов: сумма векторов филлеров в пространстве понятий (без ролей)."""
     total = None
-    for w in (slots.get("pred"), slots.get("agent"), slots.get("patient")):
-        if w is None:
+    for role in ("pred", "agent", "patient"):
+        val = slots.get(role)
+        if val is None:
             continue
-        v = layout.concepts.vector(w)
-        total = v if total is None else total + v
+        for w in ([val] if isinstance(val, str) else val):
+            v = layout.concepts.vector(w)
+            total = v if total is None else total + v
     return total
 
 

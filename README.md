@@ -164,7 +164,8 @@ G (указатели) ─── безпотерянная фрактальна
 `see+cat+dog` коммутативен), а **порядок слов не важен** (актив/пассив дают один вектор). Метрика —
 `max` по блокам `d_p`. `src/phrase_vector.py`. Роли можно выводить из **частей речи**
 (`role_parser.assign_roles(tokens, wv)`: SVO — действие = предикат, сущности до/после =
-агент/пациент; `VectorModel.sentence_from_tokens(...)`).
+агент/пациент; `VectorModel.sentence_from_tokens(...)`). **Модификаторы** (`property`) крепятся к
+ближайшей сущности: «big dog» → `agent = [big, dog]` (блок = сумма векторов).
 
 **Глобальный вектор `G`.** Безпотерянная фрактальная грамматика с указателями (`src/global_vector.py`):
 `G` — растущий словарь форм; форма рекурсивна (`s`-слот / `p`-фраза / `R`-указатель); `encode`
@@ -280,7 +281,7 @@ ok = cf.vector("00007846") + cf.feature_vector("male") == cf.vector("09624168") 
 print("|person| + |male| == |male person| :", ok)
 ```
 
-Тесты: `pytest -q` → **278 passed, 1 skipped**.
+Тесты: `pytest -q` → **279 passed, 1 skipped**.
 
 > Windows-консоль (cp1251) не печатает `Γ`/кириллицу из отчётов скриптов → задан
 > `PYTHONUTF8=1` в `.env` (подхватывается VS Code и отладкой). В своём терминале:
@@ -501,8 +502,9 @@ python -m src.cli classify --model models\model_unilan --word кошка
 возможны лишь при повторах фраз или совпавших векторах концептов.
 
 **Реальные предложения end-to-end** (`scripts\run_sentence_demo.py`): «dog chase cat» →
-`{pred:chase, agent:dog, patient:cat}` → вектор (support ≈133) → память; `recall@1 = 1.0` (все 4
-предложения, включая непереходное «bird fly» → `{pred:fly, agent:bird}`).
+`{pred:chase, agent:dog, patient:cat}` → вектор (support ≈138) → память; `recall@1 = 1.0`
+(4 предложения: непереходное «bird fly» → `{pred:fly, agent:bird}`; модификатор «big dog chase cat»
+→ `agent = [big, dog]`, support 165).
 
 ## 8. Ограничения (честно)
 - no-leak режим — паритет/край с Poincaré; routing из видимого графа не помогает (был утечкой).

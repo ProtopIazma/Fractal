@@ -13,8 +13,9 @@ _MINI = [
     ({"n:1": ["cat"]}, {"n:1": []}, {"n:1": "a small feline"}, "entity"),
     ({"n:2": ["dog"]}, {"n:2": []}, {"n:2": "a canine"}, "entity"),
     ({"v:1": ["see"]}, {"v:1": []}, {"v:1": "to perceive"}, "action"),
+    ({"a:1": ["big"]}, {"a:1": []}, {"a:1": "large in size"}, "property"),
 ]
-_LEX = {"feline", "canine", "perceive", "small"}
+_LEX = {"feline", "canine", "perceive", "small", "large", "size"}
 
 
 def _wv() -> WordVectors:
@@ -25,6 +26,13 @@ def test_svo_roles():
     wv = _wv()
     assert assign_roles(["cat", "see", "dog"], wv) == {"pred": "see", "agent": "cat", "patient": "dog"}
     assert assign_roles(["dog", "see", "cat"], wv) == {"pred": "see", "agent": "dog", "patient": "cat"}
+
+
+def test_modifier_attaches_to_entity():
+    """Прилагательное (``property``) крепится к ближайшей сущности: agent = ['big','dog']."""
+    wv = _wv()
+    r = assign_roles(["big", "dog", "see", "cat"], wv)
+    assert r == {"pred": "see", "agent": ["big", "dog"], "patient": "cat"}
 
 
 def test_no_action_fallback_and_unknown():

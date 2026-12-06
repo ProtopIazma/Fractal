@@ -26,10 +26,11 @@ from src.vector_model import VectorModel                            # noqa: E402
 WNDIR = os.path.join(ROOT, "data", "wordnet")
 _NOUNS = ("cat", "dog", "man", "woman", "bird", "food", "fish")
 _VERBS = ("see", "chase", "eat", "run", "fly")
+_ADJS = ("big", "small")
 _SENTENCES = (["dog", "chase", "cat"],
               ["man", "see", "woman"],
               ["bird", "fly"],
-              ["cat", "eat", "food"])
+              ["big", "dog", "chase", "cat"])
 
 
 def _find(onto, prefix: str, lemma: str):
@@ -53,6 +54,8 @@ def main() -> int:
         ids.append(_find(onto, "n", w))
     for w in _VERBS:
         ids.append(_find(onto, "v", w))
+    for w in _ADJS:
+        ids.append(_find(onto, "a", w))
     ids = [i for i in ids if i]
     for i in list(ids):
         for p in onto.parents.get(i, ()):
@@ -65,7 +68,7 @@ def main() -> int:
     vm = VectorModel(onto, lex, ids=ids)
 
     out = {"resolved": {}, "sentences": [], "recall": {}}
-    for w in _NOUNS + _VERBS:
+    for w in _NOUNS + _VERBS + _ADJS:
         if vm.has(w):
             out["resolved"][w] = vm.type(w)
 

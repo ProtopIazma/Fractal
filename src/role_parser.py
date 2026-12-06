@@ -29,7 +29,11 @@ def _type(wv, word: str) -> Optional[str]:
 
 
 def assign_roles(tokens: List[str], wv) -> Dict[str, str]:
-    """Токены → ``{pred, agent, patient}`` (по типам; неизвестные слова игнорируются)."""
+    """Токены → ``{pred, agent, patient}`` (по типам; неизвестные слова игнорируются).
+
+    **Модификаторы**: ``property``-слова прикрепляются к ближайшей сущности (прилагательное перед
+    существительным) ⇒ значение слота = список ``[прил., сущ.]`` (иначе — просто слово).
+    """
     toks = [str(t).strip().lower() for t in tokens if str(t).strip()]
     known = [t for t in toks if wv.has(t)]
     if not known:
@@ -43,14 +47,30 @@ def assign_roles(tokens: List[str], wv) -> Dict[str, str]:
             break
 
     ents = [(i, t) for i, t in enumerate(toks) if wv.has(t) and _type(wv, t) == "entity"]
-    if pred is not None:
-        before = [t for i, t in ents if i < pidx]
-        after = [t for i, t in ents if i > pidx]
-        agent = before[0] if before else None
-        patient = after[0] if after else (before[1] if len(before) > 1 else None)
-    else:
-        agent = ents[0][1] if ents else known[0]
-        patient = ents[1][1] if len(ents) > 1 else None
+    props = [(i, t) for i, t in enumerate(toks) if wv.has(t) and _type(wv, t) == "property"]
 
-    slots: Dict[str, Optional[str]] = {"pred": pred, "agent": agent, "patient": patient}
+    attach: Dict[int, List[str]] = {}
+    for pi, pt in props:                              # свойство -> ближайшей сущности
+        before = [e for e in ents if e[0] < pi]
+        after = [e for e in ents if e[0] > pi]
+        target = before[-1] if before else (after[0] if after else None)
+        if target:
+            attach.setdefault(target[0], []).append(pt)
+
+    def val(idx: int, t: str):
+        mods = attach.get(idx, [])
+        return (mods + [t]) if mods else t
+
+    if pred is not None:
+        before = [e for e in ents if e[0] < pidx]
+        after = [e for e in ents if e[0] > pidx]
+        agent_t = before[0] if before else None
+        patient_t = after[0] if after else (before[1] if len(before) > 1 else None)
+        agent = val(agent_t[0], agent_t[1]) if agent_t else None
+        patient = val(patient_t[0], patient_t[1]) if patient_t else None
+    else:
+        agent = val(ents[0][0], ents[0][1]) if ents else known[0]
+        patient = val(ents[1][0], ents[1][1]) if len(ents) > 1 else None
+
+    slots: Dict[str, object] = {"pred": pred, "agent": agent, "patient": patient}
     return {k: v for k, v in slots.items() if v is not None}

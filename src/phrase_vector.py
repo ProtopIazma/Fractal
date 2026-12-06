@@ -69,11 +69,20 @@ class PhraseLayout:
 
     # ---- кодирование / декодирование ----
 
-    def role_vector(self, role: str, word: str) -> FractalVector:
-        """Вклад одной роли: вектор понятия ``word``, сдвинутый в блок роли."""
+    def _slot_block(self, role: str, value) -> np.ndarray:
+        """Координаты блока роли: сумма векторов слов (``value`` — слово или список слов)."""
+        words = [value] if isinstance(value, str) else list(value)
+        total = None
+        for w in words:
+            v = self.concepts.vector(w)
+            total = v if total is None else total + v
+        return total.coords if total is not None else np.zeros(self.dc, dtype=np.int64)
+
+    def role_vector(self, role: str, word) -> FractalVector:
+        """Вклад роли: вектор(ы) ``word`` (слово ИЛИ список — сущность + модификаторы) в блок роли."""
         a, b = self._role_slice(role)
         coords = np.zeros(self.dim, dtype=np.int64)
-        coords[a:b] = self.concepts.vector(word).coords
+        coords[a:b] = self._slot_block(role, word)
         return FractalVector(coords, self.q)
 
     def flag_vector(self, flag: str) -> FractalVector:
@@ -83,11 +92,14 @@ class PhraseLayout:
         return FractalVector(coords, self.q)
 
     def encode(self, slots: Dict[str, str], flags: Iterable[str] = ()) -> FractalVector:
-        """Собрать фразовый вектор: ``Σ role_vector(role, word) + Σ flag_vector``."""
+        """Собрать фразовый вектор: ``Σ role_block(role) + Σ flag_vector``.
+
+        Значение слота — слово ИЛИ список слов (сущность + модификаторы): блок = сумма векторов.
+        """
         coords = np.zeros(self.dim, dtype=np.int64)
         for role, word in slots.items():
             a, b = self._role_slice(role)
-            coords[a:b] = self.concepts.vector(word).coords
+            coords[a:b] = self._slot_block(role, word)
         for f in flags:
             coords[self._flag_index(f)] = 1
         return FractalVector(coords, self.q)
