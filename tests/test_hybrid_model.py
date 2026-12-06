@@ -69,3 +69,15 @@ def test_place_with_type_filter():
     assert r and all(c["type_match"] for c in r)             # тип совпал -> отобраны
     r2 = h.place("cat", type="action")
     assert r2 and not any(c["type_match"] for c in r2)       # нет совпадений -> все с пометкой
+
+
+def test_hybrid_save_load(tmp_path):
+    """Связка «геометрия + алгебра» сохраняется/загружается целиком."""
+    h = _hybrid()
+    h.remember({"pred": "see", "agent": "cat", "patient": "dog"}, "a")
+    d = str(tmp_path / "hm")
+    assert len(h.save(d)) == 64
+    h2 = HybridModel.load(d)
+    assert h2.classify("cat")                                # геометрия работает
+    assert h2.type("cat") == "entity"                        # алгебра работает
+    assert h2.recall({"pred": "see", "agent": "cat", "patient": "dog"})[0][0] == "a"

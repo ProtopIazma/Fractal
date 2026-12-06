@@ -14,7 +14,12 @@
 """
 from __future__ import annotations
 
+import json
+import os
 from typing import Dict, List, Optional
+
+from src.fsutil import sha256_file
+
 __all__ = ["HybridModel"]
 
 
@@ -89,3 +94,28 @@ class HybridModel:
 
     def info(self) -> dict:
         return {"geometry": self.geometry.info(), "algebra": self.algebra.info()}
+
+    # ---- сохранение / загрузка (геометрия + алгебра одним пакетом) ----
+
+    def save(self, path: str) -> str:
+        """Сохранить связку: геометрия (`BerkovichModel`, npz+json) + алгебра (`VectorModel`).
+
+        Возвращает sha256 манифеста (`hybrid.json`), в котором — sha256 обеих частей.
+        """
+        os.makedirs(path, exist_ok=True)
+        gsha = self.geometry.save(os.path.join(path, "geometry"))
+        asha = self.algebra.save(os.path.join(path, "algebra.json"))
+        man = os.path.join(path, "hybrid.json")
+        with open(man, "w", encoding="utf-8") as fh:
+            json.dump({"schema": 1, "geometry_sha256": gsha, "algebra_sha256": asha},
+                      fh, ensure_ascii=False)
+        return sha256_file(man)
+
+    @classmethod
+    def load(cls, path: str) -> "HybridModel":
+        """Загрузить связку (обратная к ``save``)."""
+        from src.berkovich_model import BerkovichModel
+        from src.vector_model import VectorModel
+        geo = BerkovichModel.load(os.path.join(path, "geometry"))
+        alg = VectorModel.load(os.path.join(path, "algebra.json"))
+        return cls(geo, alg)
