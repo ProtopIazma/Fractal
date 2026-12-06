@@ -69,6 +69,13 @@ def test_feature_sets_preserve_conjunction():
     assert set(cf.features("boy")) == {"human", "male", "child"}
 
 
+def test_type_features_ordered_first():
+    """Типовые признаки — в младших разрядах ⇒ кросс-тип различается на ведущем разряде."""
+    cf = ConceptFeatures({"a": ["x", "type:entity"], "b": ["x", "type:action"]})
+    assert cf.basis.features[0].startswith("type:")
+    assert cf.vector("a").vq(cf.vector("b")) == 0                # различие на разряде 0 => d_p = 1
+
+
 def test_additive_principle_mini():
     cf = _cf(_mini_onto())
     assert cf.vector("person") + cf.feature_vector("male") == cf.vector("male person")

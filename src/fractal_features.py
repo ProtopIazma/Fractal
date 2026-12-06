@@ -39,6 +39,21 @@ def own_features(texts: Iterable[str], lexicon: Set[str]) -> Set[str]:
     return out
 
 
+def _prioritize(feats: Iterable[str], priority: Iterable[str]) -> List[str]:
+    """Поставить признаки с приоритетными префиксами вперёд (порядок внутри групп сохранён).
+
+    Так «грубые» признаки (тип ``type:*``) занимают МЛАДШИЕ разряды: любое кросс-типовое
+    различие оказывается в ведущем блоке, а любое контентное — глубже (``SPEC_VECTORS`` §3).
+    """
+    pri = [str(p) for p in (priority or ())]
+    feats = list(feats)
+    if not pri:
+        return feats
+    head = [f for f in feats if any(f.startswith(p) for p in pri)]
+    tail = [f for f in feats if not any(f.startswith(p) for p in pri)]
+    return head + tail
+
+
 def concept_feature_sets(ontology, concept_ids: Sequence[str], lexicon: Iterable[str],
                          inherit: bool = True) -> Dict[str, FrozenSet[str]]:
     """Множества признаков для ``concept_ids`` из онтологии (леммы + глоссы).
@@ -74,8 +89,10 @@ def concept_feature_sets(ontology, concept_ids: Sequence[str], lexicon: Iterable
 class FeatureBasis:
     """Генераторы признаков в ``Z_q^D``; по умолчанию one-hot (точная суперпозиция)."""
 
-    def __init__(self, features: Iterable[str], q: int = None, mode: str = "onehot"):
+    def __init__(self, features: Iterable[str], q: int = None, mode: str = "onehot",
+                 priority: Iterable[str] = ("type:",)):
         feats = list(dict.fromkeys(str(f) for f in features))       # уникальные, порядок сохранён
+        feats = _prioritize(feats, priority)                        # «грубые» (тип) — в младшие разряды
         if not feats:
             raise ValueError("нужен хотя бы один признак")
         if mode not in ("onehot", "hashed"):
