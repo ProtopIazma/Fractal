@@ -26,7 +26,7 @@ sys.path.insert(0, ROOT)
 
 from src.fractal_features import ConceptFeatures, concept_feature_sets   # noqa: E402
 from src.fractal_memory import FractalMemory                             # noqa: E402
-from src.multipos import load_wordnet_multipos, node_type                # noqa: E402
+from src.multipos import load_ruwordnet_multipos, load_wordnet_multipos, node_type  # noqa: E402
 from src.phrase_vector import PhraseLayout                               # noqa: E402
 from src.semantic_vectors import tokens                                  # noqa: E402
 from src.vector_eval import grammar_proxies                              # noqa: E402
@@ -37,15 +37,22 @@ WNDIR = os.path.join(ROOT, "data", "wordnet")
 
 def main() -> int:
     ap = argparse.ArgumentParser()
+    ap.add_argument("--lang", default="en", choices=["en", "ru"])
     ap.add_argument("--limit", type=int, default=2000)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--out", default=os.path.join(ROOT, "results", "vector"))
     args = ap.parse_args()
-    if not os.path.exists(os.path.join(WNDIR, "data.verb")):
-        print(json.dumps({"skipped": "нет multi-POS WordNet в data/wordnet"}, ensure_ascii=False))
-        return 0
-
-    onto = load_wordnet_multipos(WNDIR)
+    if args.lang == "ru":
+        db = os.path.join(ROOT, "data", "ruwordnet", "ruwordnet.db")
+        if not os.path.exists(db):
+            print(json.dumps({"skipped": "нет RuWordNet"}, ensure_ascii=False))
+            return 0
+        onto = load_ruwordnet_multipos(db)
+    else:
+        if not os.path.exists(os.path.join(WNDIR, "data.verb")):
+            print(json.dumps({"skipped": "нет multi-POS WordNet в data/wordnet"}, ensure_ascii=False))
+            return 0
+        onto = load_wordnet_multipos(WNDIR)
     alln = [n for n in onto.node_ids if not n.startswith("__")]
     rng = np.random.default_rng(args.seed)
     pick = rng.choice(len(alln), size=min(args.limit, len(alln)), replace=False)
@@ -66,6 +73,7 @@ def main() -> int:
     cf = ConceptFeatures(fs)
 
     res = {
+        "lang": args.lang,
         "n_synsets": len(ids),
         "lexicon": len(lex),
         "hypernym": hypernym_stats(cf, onto, ids),
