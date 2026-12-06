@@ -351,6 +351,7 @@ print("|person| + |male| == |male person| :", ok)
 | `run_sentence_demo.py` | End-to-end: реальные слова → роли (по частям речи) → вектор → память/поиск |
 | `run_sentence_eval.py` | Скоринг предложений: синоним/модификатор/перестановка/несвязанные (proxy) |
 | `run_generator_eval.py` | Сравнение генераторов признаков: one-hot vs hashed (свойства предложений/памяти) |
+| `run_sentence_serialize.py` | Сериализация предложений в `G`: сжатие фразы в программу указателей |
 | `run_vector_demo.py` | Демо векторного слоя на реальных словах (слова → предложения → память) |
 | `run_stage4_combine.py`/`run_stage4_recursive.py`/`run_stage4_invariants.py` | combine / рекурсия / инварианты |
 | `fetch_*.py` | Скачивание WordNet / RuWordNet / OMW / RU-OMW |
@@ -521,6 +522,11 @@ python -m src.cli classify --model models\model_unilan --word кошка
 `recall@1 = 1.0`, коллизии слов `= 0`. Различие — «размазанность»: плотные генераторы дают первое
 различие уже в разряде 0 (`perm_dp = 1.0`), one-hot — глубокое (`≈ 6e-32`); для **ранжирования**
 оба эквивалентны.
+
+**Сериализация предложений в `G`** (`scripts\run_sentence_serialize.py`): после записи в `G` каждое
+предложение сжимается в **один указатель** (`program nodes 1` из 4; `mean prog/form = 0.28`), новое
+предложение переиспользует общие слоты (`pred = chase`) как указатели; всё **безпотерянно**
+(`value(decode(prog)) == value(form)`).
 
 ## 8. Ограничения (честно)
 - no-leak режим — паритет/край с Poincaré; routing из видимого графа не помогает (был утечкой).
