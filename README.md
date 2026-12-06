@@ -527,7 +527,8 @@ python -m src.cli classify --model models\model_unilan --word кошка
 синсета) `d_p = 0.000`; модификатор «big dog chase cat» `d_p > 0`; перестановка «cat chase dog»
 `d_p > 0`, **а мешок слов `bag_d = 0`** (коллизия); несвязанное «man see woman» `d_p > 0`. Все 5
 проверок — **true**: слой различает роли/модификаторы, инвариантен к синониму и НЕ вырождается в
-мешок слов.
+мешок слов. Плюс **доп. роли**: «dog chase cat **to/with/in** bird» → `recipient`/`instrument`/
+`location = bird` (`d_p > 0`).
 
 **Генераторы (one-hot vs hashed)** (`scripts\run_generator_eval.py`): **оба** режима сохраняют
 свойства слоя — синоним `d_p = 0`, перестановка `d_p > 0` при мешке `= 0`, модификатор `> 0`,

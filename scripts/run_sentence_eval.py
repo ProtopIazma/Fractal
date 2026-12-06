@@ -23,7 +23,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
 from src.multipos import load_wordnet_multipos                       # noqa: E402
-from src.role_parser import assign_roles                            # noqa: E402
+from src.role_parser import EN_CUES, assign_roles                    # noqa: E402
 from src.semantic_vectors import tokens                             # noqa: E402
 from src.vector_eval import _bag                                    # noqa: E402
 from src.vector_model import VectorModel                            # noqa: E402
@@ -79,23 +79,27 @@ def main() -> int:
     syn = next((str(x).lower() for x in onto.labels.get(did, ()) if str(x).lower() != "dog"), None)
 
     variants = {
-        "synonym": [syn, "chase", "cat"] if syn else None,
-        "modifier": ["big", "dog", "chase", "cat"],
-        "permutation": ["cat", "chase", "dog"],
-        "unrelated": ["man", "see", "woman"],
+        "synonym": ([syn, "chase", "cat"], None) if syn else None,
+        "modifier": (["big", "dog", "chase", "cat"], None),
+        "permutation": (["cat", "chase", "dog"], None),
+        "unrelated": (["man", "see", "woman"], None),
+        "recipient": (["dog", "chase", "cat", "to", "bird"], EN_CUES),
+        "instrument": (["dog", "chase", "cat", "with", "bird"], EN_CUES),
+        "location": (["dog", "chase", "cat", "in", "bird"], EN_CUES),
     }
     base_slots = assign_roles(_BASE, vm.wv)
     vb = L.encode(base_slots)
     bag_b = _bag(L, base_slots)
 
     out: dict = {"base": _BASE, "synonym_lemma": syn, "distances": {}}
-    for name, toks in variants.items():
-        if not toks:
+    for name, v in variants.items():
+        if not v:
             out["distances"][name] = None
             continue
-        slots = assign_roles(toks, vm.wv)
+        toks, cues = v
+        slots = assign_roles(toks, vm.wv, cues=cues)
         vv = L.encode(slots)
-        out["distances"][name] = {"tokens": toks, "d_p": L.distance(vb, vv),
+        out["distances"][name] = {"tokens": toks, "roles": slots, "d_p": L.distance(vb, vv),
                                   "bag_d": bag_b.distance(_bag(L, slots))}
 
     d = out["distances"]

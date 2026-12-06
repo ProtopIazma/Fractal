@@ -98,10 +98,11 @@ class WordVectors:
             feats |= self._id_feats.get(s, set())
         return self.concepts.basis.vector(feats)
 
-    def layout(self, roles=("pred", "agent", "patient"), flags=("question",)):
+    def layout(self, roles=None, flags=None):
         """``PhraseLayout`` поверх этих слов (без импорта наружу — ленивый импорт)."""
-        from src.phrase_vector import PhraseLayout
-        return PhraseLayout(self.concepts, roles=roles, flags=flags)
+        from src.phrase_vector import _DEFAULT_FLAGS, _DEFAULT_ROLES, PhraseLayout
+        return PhraseLayout(self.concepts, roles=roles or _DEFAULT_ROLES,
+                            flags=flags or _DEFAULT_FLAGS)
 
     # ---- фабрики ----
 
