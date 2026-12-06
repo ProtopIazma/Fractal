@@ -269,7 +269,7 @@ ok = cf.vector("00007846") + cf.feature_vector("male") == cf.vector("09624168") 
 print("|person| + |male| == |male person| :", ok)
 ```
 
-Тесты: `pytest -q` → **250 passed, 1 skipped**.
+Тесты: `pytest -q` → **254 passed, 1 skipped**.
 
 > Windows-консоль (cp1251) не печатает `Γ`/кириллицу из отчётов скриптов → задан
 > `PYTHONUTF8=1` в `.env` (подхватывается VS Code и отладкой). В своём терминале:
@@ -310,6 +310,7 @@ print("|person| + |male| == |male person| :", ok)
 | `phrase_vector.py` | **Фразовый вектор** (роли = блоки): `|объект|+|действие|+|субъект|`, да/нет, ролевая метрика `max` (`PhraseLayout`) |
 | `global_vector.py` | **Глобальный вектор `G`**: безпотерянная фрактальная грамматика с указателями (словарь форм; `encode`/`record`/`decode`/`value`, MDL) |
 | `multipos.py` | **Мульти-POS типовое дерево** (`__root__→entity/action/property/manner→синсеты`): загрузка EN WordNet и RU RuWordNet, `node_type`/`type_features`, пространство имён по POS |
+| `vector_eval.py` | **Proxy-оценка** векторного слоя (синонимы/гиперонимы/несвязанные, роли/актив-пассив/мешок, сжатие `G`) |
 
 ### `scripts/` — запуск и данные
 | Файл | Назначение |
@@ -324,13 +325,14 @@ print("|person| + |male| == |male person| :", ok)
 | `run_stage4_tie.py` | tie EN↔RU |
 | `run_stage4_omw.py` | Многоязычная привязка (OMW + RU-OMW) |
 | `run_inductive.py` | Индукция: char vs char+gloss |
+| `run_vector_eval.py` | **Фаза 6** — proxy-оценка векторного слоя (реальный WordNet + контролируемый набор) |
 | `run_stage4_combine.py`/`run_stage4_recursive.py`/`run_stage4_invariants.py` | combine / рекурсия / инварианты |
 | `fetch_*.py` | Скачивание WordNet / RuWordNet / OMW / RU-OMW |
 
-### `tests/` — 36 файлов тестов
+### `tests/` — 37 файлов тестов
 Град-чеки, инварианты, capability, save/load, co-location, рост, WSD и векторный слой
 (`test_fractal_vector`, `test_fractal_features`, `test_phrase_vector`, `test_global_vector`,
-`test_multipos`).
+`test_multipos`, `test_vector_eval`).
 
 ### `models/`
 | Каталог | Что это |
@@ -418,6 +420,27 @@ python -m src.cli classify --model models\model_unilan --word кошка
   на полном графе `meru_oracle` 0.4265 vs `berk_oracle` 0.2727 (**MERU сильнее Берковича**), а
   `poincare_oracle` 0.8412 — **сильнее обоих** по ranking-MRR. Т.е. по MRR Беркович уступает
   Poincaré/MERU; его преимущество — Spearman (см. выше).
+
+### Векторный слой — proxy-оценка (Фаза 6)
+
+Контекстного корпуса/бенчмарка нет (как и для WSD), поэтому — **proxy-метрики свойств**
+представления (скрипт `scripts\run_vector_eval.py`): реальный WordNet (golden-кластер «человек»)
++ контролируемый набор фраз.
+
+| проверка | метрика | значение | ожидание |
+|---|---|---|---|
+| синоним/co-location | `d_p` | **0.000** | 0 |
+| гипероним (`man→adult`, `male person→person`, `boy→male person`) | `d_p` | **0.095** (`q⁻¹…q⁻⁴`) | `0 < d` |
+| несвязанные (человек ~ `animal`) | `d_p` | **1.000** | `> гиперонима` |
+| монотонность `syn ≤ hyper ≤ unrel` | — | **true** | — |
+| перестановка ролей (агент↔пациент) | `d_p` | **0.008 (>0)** | `> 0` |
+| актив/пассив (те же роли) | `d_p` | **0.000** | 0 |
+| мешок слов | `d_p` | **0.000** | 0 (коллизия) |
+| сжатие `G` | доля указателей | **3/11 ≈ 0.27** | `> 0` |
+
+Вывод: представление различает роли и гиперонимию, инвариантно к поверхностному порядку
+(актив = пассив) и **не вырождается в мешок слов**; глобальный `G` переиспользует подформы
+(указатели). Это **свойства представления**, а не качество на естественном тексте.
 
 ## 8. Ограничения (честно)
 - no-leak режим — паритет/край с Poincaré; routing из видимого графа не помогает (был утечкой).

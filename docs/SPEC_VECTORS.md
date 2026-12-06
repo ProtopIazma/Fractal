@@ -70,8 +70,8 @@
 0 spec · 1 носитель+алгебра · 2 признаки DAG+глоссы · 3 мульти-POS типовое дерево ·
 4 да/нет+SVO · 5 `G` (указатели, record/read) · 6 proxy-оценка + README.
 
-> **Статус:** реализованы фазы **0–5** (`src/fractal_vector.py`, `fractal_features.py`,
-> `phrase_vector.py`, `global_vector.py`, `multipos.py`); впереди — фаза 6 (proxy-оценка + README).
+> **Статус:** реализованы фазы **0–6** (`src/fractal_vector.py`, `fractal_features.py`,
+> `phrase_vector.py`, `global_vector.py`, `multipos.py`, `vector_eval.py`).
 
 ## 8. Инварианты (тестируются)
 
