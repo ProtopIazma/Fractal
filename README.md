@@ -452,7 +452,7 @@ python -m src.cli classify --model models\model_unilan --word кошка
 
 ### Векторный слой — масштабный прогон (полный WordNet)
 
-`scripts\run_vector_scale.py --limit 2000` (подвыборка синсетов EN; признаки = глоссы+леммы с
+`scripts\run_vector_scale.py --limit 1500` (подвыборка синсетов EN; признаки = глоссы+леммы с
 наследованием DAG + тип):
 
 | метрика | значение |
