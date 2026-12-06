@@ -50,7 +50,7 @@
    ```
    Скрипт: создаст `.venv`, поставит зависимости (`requirements.txt` + `pip install -e .`),
    покажет состояние git, проверит наличие файлов `data/`, прогонит `pytest`.
-   Ожидаемо в конце: `266 passed, 1 skipped`.
+   Ожидаемо в конце: `269 passed, 1 skipped`.
 4. VS Code: `File → Open Folder` → выбрать папку проекта. Он подхватит `.vscode/settings.json`
    (интерпретатор `.venv`, pytest, shell integration) и предложит недостающие расширения из
    `.vscode/extensions.json`.
@@ -102,7 +102,7 @@ Cline 4.x хранит историю в `%USERPROFILE%\.cline\data\sessions\` �
 ```powershell
 git log --oneline -1                     # e91f23a или новее
 git status -sb                           # ## main...origin/main (без "ahead")
-.\.venv\Scripts\python.exe -m pytest -q  # 266 passed, 1 skipped
+.\.venv\Scripts\python.exe -m pytest -q  # 269 passed, 1 skipped
 python -m src.cli info --model models\model_en            # модель читается
 python -m src.cli info --model models\model_ru
 python -m src.cli info --model models\model_unilan

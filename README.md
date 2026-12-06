@@ -273,7 +273,7 @@ ok = cf.vector("00007846") + cf.feature_vector("male") == cf.vector("09624168") 
 print("|person| + |male| == |male person| :", ok)
 ```
 
-Тесты: `pytest -q` → **266 passed, 1 skipped**.
+Тесты: `pytest -q` → **269 passed, 1 skipped**.
 
 > Windows-консоль (cp1251) не печатает `Γ`/кириллицу из отчётов скриптов → задан
 > `PYTHONUTF8=1` в `.env` (подхватывается VS Code и отладкой). В своём терминале:
@@ -318,6 +318,7 @@ print("|person| + |male| == |male person| :", ok)
 | `fractal_memory.py` | **Ассоциативная память фраз**: запись в `G` + чтение — `recall` (по ролям запроса) и `recall_superposition` (мешок, коллизия ролей) |
 | `word_vectors.py` | **Слова → векторы**: лемма → синсет(ы) → признаки+тип → `FractalVector`; фабрики из EN WordNet / RU RuWordNet |
 | `vector_scale.py` | **Масштабные агрегаты** векторного слоя (распределения `d_p`, `recall@1`) |
+| `vector_model.py` | **Фасад `VectorModel`**: один объект над слоем (слова → векторы → предложения → память `G`); фабрики из EN WordNet / RU RuWordNet |
 
 ### `scripts/` — запуск и данные
 | Файл | Назначение |
@@ -334,13 +335,15 @@ print("|person| + |male| == |male person| :", ok)
 | `run_inductive.py` | Индукция: char vs char+gloss |
 | `run_vector_eval.py` | **Фаза 6** — proxy-оценка векторного слоя (реальный WordNet + контролируемый набор) |
 | `run_vector_scale.py` | Масштабный прогон векторного слоя на полном WordNet (агрегаты `d_p`, `recall@1`) |
+| `run_vector_demo.py` | Демо векторного слоя на реальных словах (слова → предложения → память) |
 | `run_stage4_combine.py`/`run_stage4_recursive.py`/`run_stage4_invariants.py` | combine / рекурсия / инварианты |
 | `fetch_*.py` | Скачивание WordNet / RuWordNet / OMW / RU-OMW |
 
-### `tests/` — 40 файлов тестов
+### `tests/` — 41 файл тестов
 Град-чеки, инварианты, capability, save/load, co-location, рост, WSD и векторный слой
 (`test_fractal_vector`, `test_fractal_features`, `test_phrase_vector`, `test_global_vector`,
-`test_multipos`, `test_vector_eval`, `test_fractal_memory`, `test_word_vectors`, `test_vector_scale`).
+`test_multipos`, `test_vector_eval`, `test_fractal_memory`, `test_word_vectors`, `test_vector_scale`,
+`test_vector_model`).
 
 ### `models/`
 | Каталог | Что это |
