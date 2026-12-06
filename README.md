@@ -178,6 +178,8 @@ G (указатели) ─── безпотерянная фрактальна
 ранжирование по `v_q`, а не по float `q^(-v_q)`) vs `recall_superposition` (мешок слов — коллизия).
 Спецификация — `docs/SPEC_VECTORS.md`. Память поддерживает **точное `split`/`merge`**
 (параллелизм, I12/I13): части независимы (свои `G`), а `recall(..., group=g)` == поиск в части.
+`GlobalVector` и `FractalMemory` **сохраняются/загружаются** (`save`/`load`, JSON, sha256-пин) —
+память переносима между сессиями/машинами.
 
 **Типовой корень (мульти-POS, `src/multipos.py`).** Единая онтология всех частей речи:
 `__root__ → {entity, action, property, manner} → синсеты POS`. Тип — **грубейшее различение**
@@ -283,7 +285,7 @@ ok = cf.vector("00007846") + cf.feature_vector("male") == cf.vector("09624168") 
 print("|person| + |male| == |male person| :", ok)
 ```
 
-Тесты: `pytest -q` → **282 passed, 1 skipped**.
+Тесты: `pytest -q` → **284 passed, 1 skipped**.
 
 > Windows-консоль (cp1251) не печатает `Γ`/кириллицу из отчётов скриптов → задан
 > `PYTHONUTF8=1` в `.env` (подхватывается VS Code и отладкой). В своём терминале:

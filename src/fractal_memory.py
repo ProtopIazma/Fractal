@@ -19,12 +19,15 @@
 """
 from __future__ import annotations
 
+import json
+import os
 from typing import Dict, List, Optional, Tuple
 
 import numpy as np
 
 from src.global_vector import GlobalVector
 from src.fractal_vector import FractalVector
+from src.fsutil import sha256_file
 
 __all__ = ["FractalMemory"]
 
@@ -175,6 +178,37 @@ class FractalMemory:
         out._Mcache = None
         out._rebuild_gv()
         return out
+
+    # ---- сохранение / загрузка (переносимость) ----
+
+    def save(self, path: str) -> str:
+        """Сохранить память (слова + записи) в JSON; вернуть sha256 файла.
+
+        Сохраняется САМОДОСТАТОЧНО: признаки слов (для восстановления раскладки/`G`) + записи.
+        """
+        os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+        cs = self.layout.concepts
+        data = {"schema": 1, "q": self.layout.q, "mode": cs.basis.mode,
+                "roles": list(self.layout.roles), "flags": list(self.layout.flags),
+                "feature_sets": {w: list(fs) for w, fs in cs.feature_sets.items()},
+                "slots": self._slots, "labels": self._labels, "groups": self._groups}
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump(data, fh, ensure_ascii=False)
+        return sha256_file(path)
+
+    @classmethod
+    def load(cls, path: str) -> "FractalMemory":
+        """Загрузить память (обратная к ``save``): пересобирает раскладку и записи."""
+        from src.fractal_features import ConceptFeatures
+        from src.phrase_vector import PhraseLayout
+        with open(path, "r", encoding="utf-8") as fh:
+            d = json.load(fh)
+        concepts = ConceptFeatures(d["feature_sets"], mode=d["mode"])
+        layout = PhraseLayout(concepts, roles=tuple(d["roles"]), flags=tuple(d["flags"]))
+        m = cls(layout)
+        for slots, label, group in zip(d["slots"], d["labels"], d["groups"]):
+            m.remember(slots, label, group)
+        return m
 
     def vectors(self) -> List[FractalVector]:
         """Копия списка векторов сохранённых фраз (для агрегатов/оценки)."""

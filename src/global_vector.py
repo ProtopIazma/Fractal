@@ -25,9 +25,12 @@
 """
 from __future__ import annotations
 
+import json
+import os
 from typing import Dict, List
 
 from src.fractal_vector import FractalVector
+from src.fsutil import sha256_file
 from src.padic_base import require_prime
 
 __all__ = ["GlobalVector"]
@@ -140,3 +143,32 @@ class GlobalVector:
         for v in vals[1:]:
             total = total + v
         return total
+
+    # ---- сохранение / загрузка (переносимость) ----
+
+    @staticmethod
+    def _to_lists(x):
+        return [GlobalVector._to_lists(y) for y in x] if isinstance(x, tuple) else x
+
+    @staticmethod
+    def _to_tuples(x):
+        return tuple(GlobalVector._to_tuples(y) for y in x) if isinstance(x, list) else x
+
+    def save(self, path: str) -> str:
+        """Сохранить словарь форм ``G`` (JSON); вернуть sha256 файла."""
+        os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+        data = {"schema": 1, "q": self.q, "min_ref_size": self.min_ref_size,
+                "defs": [self._to_lists(f) for f in self.defs]}
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump(data, fh, ensure_ascii=False)
+        return sha256_file(path)
+
+    @classmethod
+    def load(cls, path: str) -> "GlobalVector":
+        """Загрузить ``G`` из JSON (обратная к ``save``)."""
+        with open(path, "r", encoding="utf-8") as fh:
+            d = json.load(fh)
+        gv = cls(int(d["q"]), min_ref_size=int(d.get("min_ref_size", 1)))
+        gv.defs = [cls._to_tuples(x) for x in d["defs"]]
+        gv._index = {f: i for i, f in enumerate(gv.defs)}
+        return gv

@@ -102,3 +102,15 @@ def test_errors():
         GlobalVector(4)                              # составная база
     with pytest.raises(ValueError):
         G.slot("agent", FractalVector([0, 0, 0], 3))  # q вектора (3) != G.q (11)
+
+
+def test_save_load_roundtrip(tmp_path):
+    """Сохранение/загрузка G (JSON): словарь форм и значения сохраняются."""
+    L, G = _setup()
+    f = G.form_of(L, _S1)
+    G.record(f)
+    p = str(tmp_path / "gv.json")
+    assert len(G.save(p)) == 64                       # sha256
+    G2 = GlobalVector.load(p)
+    assert G2.defs == G.defs and G2.q == G.q
+    assert G2.value(G2.encode(f)) == L.encode(_S1)

@@ -102,3 +102,17 @@ def test_split_merge_exact_decomposition():
     for g, p in enumerate(parts):                                    # точная декомпозиция
         assert merged.recall(p._slots[0], k=1, group=g)[0][0] == p._labels[0]
     assert merged.recall(_S1, k=1)[0][0] == "p0"                     # и без фильтра точное находится
+
+
+def test_memory_save_load(tmp_path):
+    L = PhraseLayout(ConceptFeatures(_FEATS))
+    m = FractalMemory(L)
+    for i, s in enumerate((_S1, _S2, _S3)):
+        m.remember(s, f"p{i}")
+    p = str(tmp_path / "mem.json")
+    sha = m.save(p)
+    assert len(sha) == 64
+    m2 = FractalMemory.load(p)
+    assert len(m2) == 3
+    assert m2.recall(_S1, k=1)[0][0] == "p0"                         # поиск работает после загрузки
+    assert m2.recall(_S3, k=1)[0][0] == "p2"
