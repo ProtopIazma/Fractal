@@ -273,7 +273,7 @@ ok = cf.vector("00007846") + cf.feature_vector("male") == cf.vector("09624168") 
 print("|person| + |male| == |male person| :", ok)
 ```
 
-Тесты: `pytest -q` → **263 passed, 1 skipped**.
+Тесты: `pytest -q` → **266 passed, 1 skipped**.
 
 > Windows-консоль (cp1251) не печатает `Γ`/кириллицу из отчётов скриптов → задан
 > `PYTHONUTF8=1` в `.env` (подхватывается VS Code и отладкой). В своём терминале:
@@ -317,6 +317,7 @@ print("|person| + |male| == |male person| :", ok)
 | `vector_eval.py` | **Proxy-оценка** векторного слоя (синонимы/гиперонимы/несвязанные, роли/актив-пассив/мешок, сжатие `G`) |
 | `fractal_memory.py` | **Ассоциативная память фраз**: запись в `G` + чтение — `recall` (по ролям запроса) и `recall_superposition` (мешок, коллизия ролей) |
 | `word_vectors.py` | **Слова → векторы**: лемма → синсет(ы) → признаки+тип → `FractalVector`; фабрики из EN WordNet / RU RuWordNet |
+| `vector_scale.py` | **Масштабные агрегаты** векторного слоя (распределения `d_p`, `recall@1`) |
 
 ### `scripts/` — запуск и данные
 | Файл | Назначение |
@@ -332,13 +333,14 @@ print("|person| + |male| == |male person| :", ok)
 | `run_stage4_omw.py` | Многоязычная привязка (OMW + RU-OMW) |
 | `run_inductive.py` | Индукция: char vs char+gloss |
 | `run_vector_eval.py` | **Фаза 6** — proxy-оценка векторного слоя (реальный WordNet + контролируемый набор) |
+| `run_vector_scale.py` | Масштабный прогон векторного слоя на полном WordNet (агрегаты `d_p`, `recall@1`) |
 | `run_stage4_combine.py`/`run_stage4_recursive.py`/`run_stage4_invariants.py` | combine / рекурсия / инварианты |
 | `fetch_*.py` | Скачивание WordNet / RuWordNet / OMW / RU-OMW |
 
-### `tests/` — 39 файлов тестов
+### `tests/` — 40 файлов тестов
 Град-чеки, инварианты, capability, save/load, co-location, рост, WSD и векторный слой
 (`test_fractal_vector`, `test_fractal_features`, `test_phrase_vector`, `test_global_vector`,
-`test_multipos`, `test_vector_eval`, `test_fractal_memory`, `test_word_vectors`).
+`test_multipos`, `test_vector_eval`, `test_fractal_memory`, `test_word_vectors`, `test_vector_scale`).
 
 ### `models/`
 | Каталог | Что это |
@@ -447,6 +449,25 @@ python -m src.cli classify --model models\model_unilan --word кошка
 Вывод: представление различает роли и гиперонимию, инвариантно к поверхностному порядку
 (актив = пассив) и **не вырождается в мешок слов**; глобальный `G` переиспользует подформы
 (указатели). Это **свойства представления**, а не качество на естественном тексте.
+
+### Векторный слой — масштабный прогон (полный WordNet)
+
+`scripts\run_vector_scale.py --limit 2000` (подвыборка синсетов EN; признаки = глоссы+леммы с
+наследованием DAG + тип):
+
+| метрика | значение |
+|---|---|
+| синсетов в выборке / лексикон | **2653 / 10174** |
+| `d_p` гиперонимов (`n=1631`) | `median` **0.0**, `mean` 0.003, `frac_pos` **0.39** |
+| `d_p` кросс-типовые (`n=2000`) | `mean` 0.097, `frac_pos` **1.00** |
+| память `recall@1` (300 фраз) | **0.977** |
+| `G`: доля указателей | **300/1200 = 0.25** |
+
+Честный вывод: **кросс-типовые** пары разделяются всегда (тип — грубейший разряд), а
+**гиперонимы** — лишь в ~39% (`median d_p = 0`): модель признаков «мешок слов глоссы» часто
+не добавляет ребёнку новых слов сверх предка ⇒ векторы совпадают. Это ограничение **слоя
+признаков** (не алгебры): нужен признак-дифференция («определяющее отличие» из глоссы), а не
+просто пересечение лексики.
 
 ## 8. Ограничения (честно)
 - no-leak режим — паритет/край с Poincaré; routing из видимого графа не помогает (был утечкой).
