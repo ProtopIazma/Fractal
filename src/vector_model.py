@@ -15,10 +15,13 @@
 """
 from __future__ import annotations
 
+import json
+import os
 from typing import Dict, Iterable, Optional
 
 from src.fractal_features import ConceptFeatures
 from src.fractal_memory import FractalMemory
+from src.fsutil import sha256_file
 from src.multipos import load_ruwordnet_multipos, load_wordnet_multipos, node_type
 from src.word_vectors import WordVectors
 
@@ -49,8 +52,8 @@ class VectorModel:
         return self.wv.has(word)
 
     def type(self, word: str) -> Optional[str]:
-        ss = self.wv.senses(word)
-        return node_type(self.ontology, ss[0]) if ss else None
+        ts = self.wv.types(word)
+        return ts[0] if ts else None
 
     def types(self, word: str) -> list:
         return self.wv.types(word)
@@ -80,6 +83,39 @@ class VectorModel:
         return {"words": len(self.wv.words), "q": int(self.layout.q),
                 "phrases": len(self.memory), "n_forms": len(self.g.defs),
                 "mode": self.wv.mode}
+
+    # ---- сохранение / загрузка (переносимость) ----
+
+    def save(self, path: str) -> str:
+        """Сохранить самодостаточно: признаки слов + типы + записи памяти (JSON, sha256)."""
+        os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+        cs = self.wv.concepts
+        data = {"schema": 1, "q": self.layout.q, "mode": cs.basis.mode,
+                "roles": list(self.layout.roles), "flags": list(self.layout.flags),
+                "feature_sets": {w: list(fs) for w, fs in cs.feature_sets.items()},
+                "word_types": {w: self.type(w) for w in cs.feature_sets},
+                "slots": self.memory._slots, "labels": self.memory._labels,
+                "groups": self.memory._groups}
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump(data, fh, ensure_ascii=False)
+        return sha256_file(path)
+
+    @classmethod
+    def load(cls, path: str) -> "VectorModel":
+        """Загрузить ``VectorModel`` (обратная к ``save``; без онтологии/данных)."""
+        from src.phrase_vector import PhraseLayout
+        with open(path, "r", encoding="utf-8") as fh:
+            d = json.load(fh)
+        wv = WordVectors.from_features(d["feature_sets"], mode=d["mode"],
+                                       word_types=d.get("word_types"))
+        vm = cls.__new__(cls)
+        vm.ontology = None
+        vm.wv = wv
+        vm.layout = PhraseLayout(wv.concepts, roles=tuple(d["roles"]), flags=tuple(d["flags"]))
+        vm.memory = FractalMemory(vm.layout)
+        for s, l, g in zip(d["slots"], d["labels"], d["groups"]):
+            vm.memory.remember(s, l, g)
+        return vm
 
     # ---- фабрики ----
 

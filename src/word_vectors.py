@@ -74,6 +74,9 @@ class WordVectors:
     def types(self, word: str) -> List[str]:
         """Множество типов смыслов слова (``entity``/``action``/…)."""
         w = str(word).strip().lower()
+        if getattr(self, "ontology", None) is None:              # восстановлено из файла
+            t = getattr(self, "_word_types", {}).get(w)
+            return [t] if t else []
         return sorted({_node_type(self.ontology, s) for s in self._senses.get(w, [])
                        if _node_type(self.ontology, s)})
 
@@ -96,6 +99,23 @@ class WordVectors:
         return PhraseLayout(self.concepts, roles=roles, flags=flags)
 
     # ---- фабрики ----
+
+    @classmethod
+    def from_features(cls, feature_sets, mode: str = "onehot", word_types=None) -> "WordVectors":
+        """Собрать БЕЗ онтологии (для ``load``): признаки слов (+опц. типы).
+
+        ``senses``/``senses_of_type`` недоступны (нет онтологии) — но ``vector``/``types`` работают.
+        """
+        obj = cls.__new__(cls)
+        obj.ontology = None
+        obj.lexicon = set()
+        obj.mode = mode
+        obj._ids = []
+        obj._senses = {}
+        obj._id_feats = {}
+        obj._word_types = {str(k).strip().lower(): v for k, v in (word_types or {}).items()}
+        obj.concepts = ConceptFeatures(feature_sets, mode=mode)
+        return obj
 
     @classmethod
     def from_wordnet(cls, path: str, lexicon: Iterable[str],

@@ -41,3 +41,16 @@ def test_info():
     vm.remember({"pred": "see", "agent": "cat", "patient": "dog"})
     info = vm.info()
     assert info["words"] >= 3 and info["phrases"] == 1 and info["mode"] == "onehot"
+
+
+def test_save_load(tmp_path):
+    """Самодостаточные save/load: слова+типы+память в одном файле."""
+    vm = _vm()
+    vm.remember({"pred": "see", "agent": "cat", "patient": "dog"}, "a")
+    vm.remember({"pred": "see", "agent": "dog", "patient": "cat"}, "b")
+    p = str(tmp_path / "vm.json")
+    assert len(vm.save(p)) == 64
+    vm2 = VectorModel.load(p)
+    assert vm2.has("cat") and vm2.type("cat") == "entity" and vm2.type("see") == "action"
+    assert vm2.recall({"pred": "see", "agent": "dog", "patient": "cat"})[0][0] == "b"
+    assert not vm2.sentence({"pred": "see", "agent": "cat", "patient": "dog"}).is_zero()
