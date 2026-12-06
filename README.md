@@ -165,7 +165,8 @@ G (указатели) ─── безпотерянная фрактальна
 `max` по блокам `d_p`. `src/phrase_vector.py`. Роли можно выводить из **частей речи**
 (`role_parser.assign_roles(tokens, wv)`: SVO — действие = предикат, сущности до/после =
 агент/пациент; `VectorModel.sentence_from_tokens(...)`). **Модификаторы** (`property`) крепятся к
-ближайшей сущности: «big dog» → `agent = [big, dog]` (блок = сумма векторов).
+сущности-голове по порядку слов (`adj_pos`: EN — к следующей, RU — к предыдущей): «big dog» →
+`agent = [big, dog]`; «dog see big cat» → `patient = [big, cat]` (блок = сумма векторов).
 
 **Глобальный вектор `G`.** Безпотерянная фрактальная грамматика с указателями (`src/global_vector.py`):
 `G` — растущий словарь форм; форма рекурсивна (`s`-слот / `p`-фраза / `R`-указатель); `encode`
@@ -282,7 +283,7 @@ ok = cf.vector("00007846") + cf.feature_vector("male") == cf.vector("09624168") 
 print("|person| + |male| == |male person| :", ok)
 ```
 
-Тесты: `pytest -q` → **281 passed, 1 skipped**.
+Тесты: `pytest -q` → **282 passed, 1 skipped**.
 
 > Windows-консоль (cp1251) не печатает `Γ`/кириллицу из отчётов скриптов → задан
 > `PYTHONUTF8=1` в `.env` (подхватывается VS Code и отладкой). В своём терминале:

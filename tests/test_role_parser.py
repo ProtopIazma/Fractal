@@ -29,10 +29,20 @@ def test_svo_roles():
 
 
 def test_modifier_attaches_to_entity():
-    """Прилагательное (``property``) крепится к ближайшей сущности: agent = ['big','dog']."""
+    """Прилагательное (``property``) крепится к следующей сущности (EN): agent = ['big','dog']."""
     wv = _wv()
     r = assign_roles(["big", "dog", "see", "cat"], wv)
     assert r == {"pred": "see", "agent": ["big", "dog"], "patient": "cat"}
+
+
+def test_modifier_on_patient_and_ru_order():
+    wv = _wv()
+    # EN: прил. перед сущ. -> крепится к СЛЕДУЮЩЕЙ (пациент)
+    assert assign_roles(["dog", "see", "big", "cat"], wv) == \
+        {"pred": "see", "agent": "dog", "patient": ["big", "cat"]}
+    # RU: прил. после сущ. (adj_pos="post") -> крепится к ПРЕДЫДУЩЕЙ
+    assert assign_roles(["dog", "see", "cat", "big"], wv, adj_pos="post") == \
+        {"pred": "see", "agent": "dog", "patient": ["big", "cat"]}
 
 
 def test_no_action_fallback_and_unknown():

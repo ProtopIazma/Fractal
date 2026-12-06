@@ -11,7 +11,7 @@
 | Репозиторий | `https://github.com/ProtopIazma/Fractal.git`, ветка `main` |
 | Корень проекта | папка, где лежат `src/`, `scripts/`, `tests/`, `pyproject.toml` |
 | Python | 3.12 (uv-managed), зависимости — `requirements.txt` |
-| Ожидаемые тесты | **281 passed, 1 skipped** (`test_padic_opt` — нет внешнего `padic_ml`) |
+| Ожидаемые тесты | **282 passed, 1 skipped** (`test_padic_opt` — нет внешнего `padic_ml`) |
 | `code_version` моделей | `122954a00230a679` (должна совпадать у всех частей) |
 | Окружение | `.venv` — **junction** на `%LOCALAPPDATA%\fractal-ai-venv` (вне Dropbox) |
 
@@ -75,7 +75,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\bootstrap.ps1
 venv home : C:\Users\<user>\AppData\Local\fractal-ai-venv
 python    : Python 3.12.16
   OK      WordNet (EN) / RuWordNet (RU) / OMW-1.4 / RU-OMW (wikt)
-281 passed, 1 skipped
+282 passed, 1 skipped
 ```
 ⚠️ **Нельзя** делать `uv venv .venv` внутри Dropbox — вернётся проблема с гидратацией/блокировками.
 
@@ -111,7 +111,7 @@ python scripts\build_unilan.py --root animal --limit 1000 --epochs 40 --out mode
 ```powershell
 git log --oneline -1                                       # e91f23a или новее
 git status -sb                                             # ## main...origin/main (без ahead)
-.\.venv\Scripts\python.exe -m pytest -q                    # 281 passed, 1 skipped
+.\.venv\Scripts\python.exe -m pytest -q                    # 282 passed, 1 skipped
 cmd /c dir /AL . | findstr venv                            # <JUNCTION> .venv [C:\Users\...\fractal-ai-venv]
 .\.venv\Scripts\python.exe -m src.cli info --model models\model_en
 .\.venv\Scripts\python.exe -m src.cli info --model models\model_ru
@@ -159,7 +159,7 @@ git: <hash> (совпадает с origin? да/нет)
 venv: <путь> python <версия>, junction=<да/нет>
 data: 4/4 файлов (или что отсутствует)
 models: 4/4 (code_version ...)
-tests: 281 passed, 1 skipped
+tests: 282 passed, 1 skipped
 проблемы: <список или «нет»>
 дальше: <что предложено>
 ```

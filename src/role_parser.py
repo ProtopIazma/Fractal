@@ -28,11 +28,12 @@ def _type(wv, word: str) -> Optional[str]:
     return ts[0] if ts else None
 
 
-def assign_roles(tokens: List[str], wv) -> Dict[str, str]:
+def assign_roles(tokens: List[str], wv, adj_pos: str = "pre") -> Dict[str, str]:
     """Токены → ``{pred, agent, patient}`` (по типам; неизвестные слова игнорируются).
 
-    **Модификаторы**: ``property``-слова прикрепляются к ближайшей сущности (прилагательное перед
-    существительным) ⇒ значение слота = список ``[прил., сущ.]`` (иначе — просто слово).
+    **Модификаторы**: ``property``-слова прикрепляются к сущности-голове по порядку слов:
+    ``adj_pos="pre"`` (EN: прил. перед сущ.) — к **следующей** сущности; ``adj_pos="post"``
+    (RU: прил. после сущ.) — к **предыдущей**. Значение слота = ``[мод., … , голова]``.
     """
     toks = [str(t).strip().lower() for t in tokens if str(t).strip()]
     known = [t for t in toks if wv.has(t)]
@@ -50,10 +51,13 @@ def assign_roles(tokens: List[str], wv) -> Dict[str, str]:
     props = [(i, t) for i, t in enumerate(toks) if wv.has(t) and _type(wv, t) == "property"]
 
     attach: Dict[int, List[str]] = {}
-    for pi, pt in props:                              # свойство -> ближайшей сущности
+    for pi, pt in props:                              # свойство -> голове (по порядку слов)
         before = [e for e in ents if e[0] < pi]
         after = [e for e in ents if e[0] > pi]
-        target = before[-1] if before else (after[0] if after else None)
+        if adj_pos == "post":                          # RU: прил. после сущ. -> предшествующая
+            target = before[-1] if before else (after[0] if after else None)
+        else:                                          # EN: прил. перед сущ. -> следующая
+            target = after[0] if after else (before[-1] if before else None)
         if target:
             attach.setdefault(target[0], []).append(pt)
 
