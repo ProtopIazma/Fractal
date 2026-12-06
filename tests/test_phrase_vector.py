@@ -97,6 +97,18 @@ def test_role_vector_is_block_padded():
     assert rv.coords.size == L.dim
 
 
+def test_modifier_keeps_slot_type():
+    """Модификатор даёт ТОЛЬКО контентные признаки: тип слота не меняется."""
+    cf = ConceptFeatures({"dog": ["type:entity", "d"],
+                          "big": ["type:property", "b"],
+                          "see": ["type:action", "s"]})
+    L = PhraseLayout(cf)
+    base = L.slot_vector(L.encode({"pred": "see", "agent": "dog"}), "agent")
+    mod = L.slot_vector(L.encode({"pred": "see", "agent": ["big", "dog"]}), "agent")
+    j = base.vq(mod)
+    assert j >= 0 and not L.concepts.basis.features[j].startswith("type:")
+
+
 def test_errors():
     L = _layout()
     with pytest.raises(KeyError):

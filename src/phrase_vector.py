@@ -69,14 +69,30 @@ class PhraseLayout:
 
     # ---- кодирование / декодирование ----
 
+    def _type_mask(self) -> np.ndarray:
+        m = getattr(self, "_tmask", None)
+        if m is None:
+            m = np.array([str(f).startswith("type:") for f in self.concepts.basis.features], dtype=bool)
+            self._tmask = m
+        return m
+
     def _slot_block(self, role: str, value) -> np.ndarray:
-        """Координаты блока роли: сумма векторов слов (``value`` — слово или список слов)."""
+        """Блок роли: ГЛАВНОЕ (последнее) слово целиком (с типом) + модификаторы БЕЗ их типа.
+
+        Модификатор не должен менять ТИП слота (иначе «big dog» добавлял бы разряд ``type:property``
+        в блок агента, и ``d_p`` прыгало бы до ``q^0``). Тип слота = тип главного слова.
+        """
         words = [value] if isinstance(value, str) else list(value)
-        total = None
-        for w in words:
-            v = self.concepts.vector(w)
-            total = v if total is None else total + v
-        return total.coords if total is not None else np.zeros(self.dc, dtype=np.int64)
+        if not words:
+            return np.zeros(self.dc, dtype=np.int64)
+        total = self.concepts.vector(words[-1])              # голова: тип + признаки
+        if len(words) > 1:
+            mask = self._type_mask()
+            for w in words[:-1]:                             # модификаторы: признаки без типа
+                cv = self.concepts.vector(w).coords.copy()
+                cv[mask] = 0
+                total = total + FractalVector(cv, self.q)
+        return total.coords
 
     def role_vector(self, role: str, word) -> FractalVector:
         """Вклад роли: вектор(ы) ``word`` (слово ИЛИ список — сущность + модификаторы) в блок роли."""

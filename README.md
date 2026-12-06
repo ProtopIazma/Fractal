@@ -281,7 +281,7 @@ ok = cf.vector("00007846") + cf.feature_vector("male") == cf.vector("09624168") 
 print("|person| + |male| == |male person| :", ok)
 ```
 
-Тесты: `pytest -q` → **279 passed, 1 skipped**.
+Тесты: `pytest -q` → **280 passed, 1 skipped**.
 
 > Windows-консоль (cp1251) не печатает `Γ`/кириллицу из отчётов скриптов → задан
 > `PYTHONUTF8=1` в `.env` (подхватывается VS Code и отладкой). В своём терминале:
@@ -347,6 +347,7 @@ print("|person| + |male| == |male person| :", ok)
 | `run_vector_scale.py` | Масштабный прогон векторного слоя на полном WordNet (агрегаты `d_p`, `recall@1`) |
 | `run_vector_growth.py` | Рост памяти/`G` под нагрузкой (кривая объём → коллизии/`recall@1`/`ref_share`) |
 | `run_sentence_demo.py` | End-to-end: реальные слова → роли (по частям речи) → вектор → память/поиск |
+| `run_sentence_eval.py` | Скоринг предложений: синоним/модификатор/перестановка/несвязанные (proxy) |
 | `run_vector_demo.py` | Демо векторного слоя на реальных словах (слова → предложения → память) |
 | `run_stage4_combine.py`/`run_stage4_recursive.py`/`run_stage4_invariants.py` | combine / рекурсия / инварианты |
 | `fetch_*.py` | Скачивание WordNet / RuWordNet / OMW / RU-OMW |
@@ -505,6 +506,12 @@ python -m src.cli classify --model models\model_unilan --word кошка
 `{pred:chase, agent:dog, patient:cat}` → вектор (support ≈138) → память; `recall@1 = 1.0`
 (4 предложения: непереходное «bird fly» → `{pred:fly, agent:bird}`; модификатор «big dog chase cat»
 → `agent = [big, dog]`, support 165).
+
+**Скоринг предложений** (`scripts\run_sentence_eval.py`): от «dog chase cat» — синоним (другая лемма
+синсета) `d_p = 0.000`; модификатор «big dog chase cat» `d_p > 0`; перестановка «cat chase dog»
+`d_p > 0`, **а мешок слов `bag_d = 0`** (коллизия); несвязанное «man see woman» `d_p > 0`. Все 5
+проверок — **true**: слой различает роли/модификаторы, инвариантен к синониму и НЕ вырождается в
+мешок слов.
 
 ## 8. Ограничения (честно)
 - no-leak режим — паритет/край с Poincaré; routing из видимого графа не помогает (был утечкой).
