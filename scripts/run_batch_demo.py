@@ -21,7 +21,7 @@ sys.path.insert(0, ROOT)
 from src.fractal_memory import FractalMemory                            # noqa: E402
 from src.global_vector import GlobalVector                             # noqa: E402
 from src.multipos import load_ruwordnet_multipos, load_wordnet_multipos  # noqa: E402
-from src.role_parser import assign_roles                              # noqa: E402
+from src.role_parser import EN_CUES, RU_CUES, assign_roles             # noqa: E402
 from src.semantic_vectors import tokens                               # noqa: E402
 from src.vector_model import VectorModel                              # noqa: E402
 
@@ -29,16 +29,17 @@ WNDIR = os.path.join(ROOT, "data", "wordnet")
 RUDB = os.path.join(ROOT, "data", "ruwordnet", "ruwordnet.db")
 
 _EN = {"load": lambda: load_wordnet_multipos(WNDIR), "req": os.path.join(WNDIR, "data.verb"),
-       "match": "pre", "pos": {"n": "n", "v": "v", "a": "a"}, "adj_pos": "pre",
+       "match": "pre", "pos": {"n": "n", "v": "v", "a": "a"}, "adj_pos": "pre", "cues": EN_CUES,
        "nouns": ("dog", "cat", "man", "woman", "bird"), "verbs": ("chase", "see", "eat"),
        "adjs": ("big",),
-       "sentences": (["dog", "chase", "cat"], ["man", "see", "woman"], ["big", "dog", "chase", "cat"])}
+       "sentences": (["dog", "chase", "cat"], ["man", "see", "woman"], ["big", "dog", "chase", "cat"],
+                     ["dog", "chase", "cat", "with", "bird"])}
 _RU = {"load": lambda: load_ruwordnet_multipos(RUDB), "req": RUDB,
-       "match": "suf", "pos": {"n": "N", "v": "V", "a": "A"}, "adj_pos": "post",
+       "match": "suf", "pos": {"n": "N", "v": "V", "a": "A"}, "adj_pos": "post", "cues": RU_CUES,
        "nouns": ("собака", "кошка", "человек", "женщина", "птица"),
        "verbs": ("гнать", "видеть", "есть"), "adjs": ("большой",),
        "sentences": (["собака", "гнать", "кошка"], ["человек", "видеть", "женщина"],
-                     ["собака", "гнать", "кошка", "большой"])}
+                     ["собака", "гнать", "кошка", "большой"], ["собака", "гнать", "кошка", "с", "птица"])}
 
 
 def _find(onto, prefix, lemma, match):
@@ -79,7 +80,7 @@ def _run(cfg):
 
     rows = []
     for j, sent in enumerate(cfg["sentences"]):
-        slots = assign_roles(sent, vm.wv, adj_pos=cfg["adj_pos"])
+        slots = assign_roles(sent, vm.wv, adj_pos=cfg["adj_pos"], cues=cfg["cues"])
         form = gv.form_of(L, slots)
         gv.record(form)
         mem.remember(slots, f"s{j}")
@@ -87,7 +88,8 @@ def _run(cfg):
         rec = {c[1]: recover(c[1], c[2]) for c in dec[1:]}
         rows.append({"roles": slots, "recovered": rec,
                      "lossless": gv.value(dec, L) == gv.value(form, L),
-                     "recall@1": mem.recall(assign_roles(sent, vm.wv, adj_pos=cfg["adj_pos"]), 1)[0][0]})
+                     "recall@1": mem.recall(assign_roles(sent, vm.wv, adj_pos=cfg["adj_pos"],
+                                                         cues=cfg["cues"]), 1)[0][0]})
     return {"forms": len(gv.defs), "sentences": rows}
 
 

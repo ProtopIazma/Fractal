@@ -561,7 +561,8 @@ python -m src.cli classify --model models\model_unilan --word кошка
 **Батч-демо EN+RU** (`scripts\run_batch_demo.py`): одной командой — обе модели (EN WordNet +
 RU RuWordNet): роли, модификаторы (EN `pre` → `agent = [big, dog]`; RU `post` →
 `patient = [большой, кошка]`), запись в `G`, безпотерянная реконструкция (со-локация) и `recall@1`
-— корректно для **обоих** языков.
+— корректно для **обоих** языков. Плюс **доп. роли**: EN «… **with** bird» → `instrument = bird`;
+RU «… **с** птица» → `instrument = птица` (со-локация, `lossless`).
 
 **Крупный корпус** (`scripts\run_corpus_eval.py --n 3000 --limit 1500 --features 300`): лексикон
 глоссов `dc = 10178` **ограничен top-300** (`cap_features`) ⇒ `n = 3000` считается легко (при
