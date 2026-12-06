@@ -20,7 +20,8 @@ from __future__ import annotations
 from typing import Iterable, List, Optional
 
 from src.fractal_features import ConceptFeatures, concept_feature_sets
-from src.multipos import ROOT, load_ruwordnet_multipos, load_wordnet_multipos, type_features
+from src.multipos import (ROOT, load_ruwordnet_multipos, load_wordnet_multipos,
+                          node_type as _node_type, type_features)
 
 __all__ = ["WordVectors"]
 
@@ -40,8 +41,10 @@ class WordVectors:
         type_f = type_features(ontology)
         lemma_feats: dict = {}
         self._senses: dict = {}
+        self._id_feats: dict = {}
         for sid in self._ids:
             feats = set(feat_id.get(sid, frozenset())) | set(type_f.get(sid, frozenset()))
+            self._id_feats[sid] = feats
             for lem in ontology.labels.get(sid, ()):
                 w = str(lem).strip().lower()
                 if not w:
@@ -62,8 +65,30 @@ class WordVectors:
     def senses(self, word: str) -> List[str]:
         return list(self._senses.get(str(word).strip().lower(), []))
 
-    def vector(self, word: str):
-        return self.concepts.vector(str(word).strip().lower())
+    def senses_of_type(self, word: str, type_name: str) -> List[str]:
+        """Синсеты слова заданного ТИПА (``type`` как грубый фильтр полисемии)."""
+        w = str(word).strip().lower()
+        return [s for s in self._senses.get(w, [])
+                if _node_type(self.ontology, s) == type_name]
+
+    def types(self, word: str) -> List[str]:
+        """Множество типов смыслов слова (``entity``/``action``/…)."""
+        w = str(word).strip().lower()
+        return sorted({_node_type(self.ontology, s) for s in self._senses.get(w, [])
+                       if _node_type(self.ontology, s)})
+
+    def vector(self, word: str, type: str = None):
+        """Вектор слова; при ``type`` — только смыслы этого типа (грубый фильтр)."""
+        w = str(word).strip().lower()
+        if type is None:
+            return self.concepts.vector(w)
+        ids = self.senses_of_type(w, type)
+        if not ids:
+            raise KeyError(f"{word!r} не имеет смысла типа {type!r}")
+        feats: set = set()
+        for s in ids:
+            feats |= self._id_feats.get(s, set())
+        return self.concepts.basis.vector(feats)
 
     def layout(self, roles=("pred", "agent", "patient"), flags=("question",)):
         """``PhraseLayout`` поверх этих слов (без импорта наружу — ленивый импорт)."""

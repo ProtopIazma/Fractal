@@ -65,3 +65,18 @@ def test_word_vectors_real_wordnet():
         assert wv.has(w)
     assert wv.vector("man") != wv.vector("woman")
     assert wv.vector("man").distance(wv.vector("person")) > 0.0
+
+
+def test_polysemy_type_filter():
+    """Тип как грубый фильтр: у полисемичного слова выбираем смыслы нужного типа."""
+    mp = build_typed_ontology([
+        ({"n:1": ["bark"]}, {"n:1": []}, {"n:1": "the sound of a dog"}, "entity"),
+        ({"v:1": ["bark"]}, {"v:1": []}, {"v:1": "to make a barking sound"}, "action"),
+    ])
+    wv = WordVectors(mp, {"sound", "dog", "make", "barking"})
+    assert set(wv.types("bark")) == {"entity", "action"}
+    assert wv.senses_of_type("bark", "action") == ["v:1"]
+    assert wv.vector("bark", type="action") != wv.vector("bark", type="entity")
+    assert wv.vector("bark") != wv.vector("bark", type="action")
+    with pytest.raises(KeyError):
+        wv.vector("bark", type="property")

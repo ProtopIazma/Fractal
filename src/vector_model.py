@@ -52,8 +52,14 @@ class VectorModel:
         ss = self.wv.senses(word)
         return node_type(self.ontology, ss[0]) if ss else None
 
-    def word_vector(self, word: str):
-        return self.wv.vector(word)
+    def types(self, word: str) -> list:
+        return self.wv.types(word)
+
+    def senses(self, word: str, type: Optional[str] = None) -> list:
+        return self.wv.senses_of_type(word, type) if type else self.wv.senses(word)
+
+    def word_vector(self, word: str, type: Optional[str] = None):
+        return self.wv.vector(word, type)
 
     def sentence(self, slots: Dict[str, str]):
         """Предложение из слов (роли-блоки) -> ``FractalVector``."""

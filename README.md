@@ -182,6 +182,8 @@ RU — N 29296 / V 7521 / A 12896.
 
 **Слова → векторы** (`src/word_vectors.py`): лемма → синсет(ы) → признаки+тип → `FractalVector`
 (полисемия — суперпозиция смыслов); `PhraseLayout`/`FractalMemory` работают с естественными словами.
+**Тип — грубый фильтр полисемии**: `vector(word, type=...)` оставляет только смыслы нужного типа;
+`types(word)` / `senses_of_type(word, type)` — просмотр смыслов по типу.
 **Интеграция** (`src/hybrid_model.py`): `HybridModel` объединяет геометрию (`BerkovichModel`) и
 алгебру (`VectorModel`) — `explain(word)` даёт узлы дерева + тип/вектор одним ответом.
 
@@ -275,7 +277,7 @@ ok = cf.vector("00007846") + cf.feature_vector("male") == cf.vector("09624168") 
 print("|person| + |male| == |male person| :", ok)
 ```
 
-Тесты: `pytest -q` → **274 passed, 1 skipped**.
+Тесты: `pytest -q` → **275 passed, 1 skipped**.
 
 > Windows-консоль (cp1251) не печатает `Γ`/кириллицу из отчётов скриптов → задан
 > `PYTHONUTF8=1` в `.env` (подхватывается VS Code и отладкой). В своём терминале:
