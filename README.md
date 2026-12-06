@@ -353,6 +353,7 @@ print("|person| + |male| == |male person| :", ok)
 | `run_generator_eval.py` | Сравнение генераторов признаков: one-hot vs hashed (свойства предложений/памяти) |
 | `run_sentence_serialize.py` | Сериализация предложений в `G`: сжатие фразы в программу указателей |
 | `run_sentence_reconstruct.py` | Реконструкция из `G`: указатель → форма → слова (round-trip, со-локация) |
+| `run_sentence_demo_ru.py` | RU end-to-end (RuWordNet): слова → роли (`adj_pos=post`) → вектор → `G` → слова |
 | `run_vector_demo.py` | Демо векторного слоя на реальных словах (слова → предложения → память) |
 | `run_stage4_combine.py`/`run_stage4_recursive.py`/`run_stage4_invariants.py` | combine / рекурсия / инварианты |
 | `fetch_*.py` | Скачивание WordNet / RuWordNet / OMW / RU-OMW |
@@ -533,6 +534,11 @@ python -m src.cli classify --model models\model_unilan --word кошка
 разворачивается форма (`value(decode) == value`, безпотерянно) и **восстанавливаются слова** — с
 точностью до **со-локации** (`dog → canis familiaris`, `see → realise`: тот же синсет). Память по
 ролям возвращает нужное предложение (`recall@1`, `d_p = 0`).
+
+**RU end-to-end** (`scripts\run_sentence_demo_ru.py`, RuWordNet, `adj_pos='post'`): «собака гнать
+кошка» → `{pred:гнать, agent:собака, patient:кошка}` → вектор → `G` → **слова восстановлены**
+со-локацией (`собака → пес`, `кошка → кошачий хищник`), `lossless`, `recall@1 = 1.0`. (Составной
+слот с модификатором «кошка большой» в одно слово не сворачивается — ожидаемо.)
 
 ## 8. Ограничения (честно)
 - no-leak режим — паритет/край с Poincaré; routing из видимого графа не помогает (был утечкой).
