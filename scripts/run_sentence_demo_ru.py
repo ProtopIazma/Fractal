@@ -73,8 +73,7 @@ def main() -> int:
         index.setdefault(tuple(int(x) for x in vm.wv.vector(w).coords), []).append(w)
 
     def recover(role, coords):
-        a, b = L._role_slice(role)
-        ws = index.get(tuple(int(x) for x in coords[a:b]))
+        ws = index.get(tuple(int(x) for x in coords))     # coords = блок роли (dc)
         return sorted(ws)[0] if ws else None
 
     out = {"resolved": {}, "sentences": [], "recall": {}}
@@ -95,7 +94,7 @@ def main() -> int:
             r = rec.get(role)
             colocated[role] = bool(r) and bool(set(vm.wv.senses(w_in)) & set(vm.wv.senses(r)))
         out["sentences"].append({"tokens": sent, "roles": slots, "recovered": rec,
-                                 "lossless": gv.value(dec) == gv.value(form),
+                                 "lossless": gv.value(dec, L) == gv.value(form, L),
                                  "recovered_ok": all(colocated.values())})
     for j, sent in enumerate(_SENT):
         out["recall"][f"s{j}"] = mem.recall(assign_roles(sent, vm.wv, adj_pos="post"), k=1)

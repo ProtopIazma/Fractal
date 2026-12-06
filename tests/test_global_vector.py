@@ -33,7 +33,7 @@ def _setup(min_ref_size: int = 1):
 def test_value_matches_phrase_layout():
     L, G = _setup()
     form = G.form_of(L, _S1)
-    assert G.value(form) == L.encode(_S1)
+    assert G.value(form, L) == L.encode(_S1)
 
 
 def test_lossless_round_trip_when_empty():
@@ -43,7 +43,7 @@ def test_lossless_round_trip_when_empty():
     prog = G.encode(form)
     assert G.n_refs(prog) == 0
     assert G.decode(prog) == form
-    assert G.value(G.decode(prog)) == L.encode(_S1)
+    assert G.value(G.decode(prog), L) == L.encode(_S1)
 
 
 def test_reference_shares_subforms_and_is_lossless():
@@ -54,12 +54,12 @@ def test_reference_shares_subforms_and_is_lossless():
     # повторное кодирование S1 — один указатель
     p1 = G.encode(s1)
     assert p1[0] == "R" and G.size(p1) == 1
-    assert G.value(p1) == L.encode(_S1)            # безпотерянность через указатель
+    assert G.value(p1, L) == L.encode(_S1)            # безпотерянность через указатель
     # S2 делит с предком pred/agent: две ссылки + один инлайн (patient=wolf)
     p2 = G.encode(s2)
     assert G.n_refs(p2) == 2
     assert G.decode(p2) == s2
-    assert G.value(p2) == L.encode(_S2)
+    assert G.value(p2, L) == L.encode(_S2)
 
 
 def test_mdl_reference_threshold():
@@ -91,7 +91,7 @@ def test_dictionary_grows_with_sharing():
     assert len(G.defs) < total_nodes                 # дедупликация/шаринг работают
     # каждый вектор фразы точно восстанавливается из словаря
     for f, s in zip(forms, sentences):
-        assert G.value(G.encode(f)) == L.encode(s)
+        assert G.value(G.encode(f), L) == L.encode(s)
 
 
 def test_errors():
@@ -113,4 +113,4 @@ def test_save_load_roundtrip(tmp_path):
     assert len(G.save(p)) == 64                       # sha256
     G2 = GlobalVector.load(p)
     assert G2.defs == G.defs and G2.q == G.q
-    assert G2.value(G2.encode(f)) == L.encode(_S1)
+    assert G2.value(G2.encode(f), L) == L.encode(_S1)

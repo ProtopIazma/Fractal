@@ -74,8 +74,7 @@ def _run(cfg):
         index.setdefault(tuple(int(x) for x in vm.wv.vector(w).coords), []).append(w)
 
     def recover(role, coords):
-        a, b = L._role_slice(role)
-        ws = index.get(tuple(int(x) for x in coords[a:b]))
+        ws = index.get(tuple(int(x) for x in coords))     # coords = блок роли (dc)
         return sorted(ws)[0] if ws else None
 
     rows = []
@@ -87,7 +86,7 @@ def _run(cfg):
         dec = gv.decode(gv.encode(form))
         rec = {c[1]: recover(c[1], c[2]) for c in dec[1:]}
         rows.append({"roles": slots, "recovered": rec,
-                     "lossless": gv.value(dec) == gv.value(form),
+                     "lossless": gv.value(dec, L) == gv.value(form, L),
                      "recall@1": mem.recall(assign_roles(sent, vm.wv, adj_pos=cfg["adj_pos"]), 1)[0][0]})
     return {"forms": len(gv.defs), "sentences": rows}
 

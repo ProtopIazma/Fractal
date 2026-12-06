@@ -71,9 +71,7 @@ def main() -> int:
         index.setdefault(key, []).append(w)
 
     def recover(role, coords):
-        a, b = L._role_slice(role)
-        block = tuple(int(x) for x in coords[a:b])
-        ws = index.get(block)
+        ws = index.get(tuple(int(x) for x in coords))     # coords = блок роли (dc)
         return sorted(ws)[0] if ws else None
 
     mem = FractalMemory(L, gv)
@@ -97,7 +95,7 @@ def main() -> int:
             colocated[role] = bool(r) and bool(set(vm.wv.senses(w_in)) & set(vm.wv.senses(r)))
         out["sentences"].append({
             "tokens": sent, "roles": slots, "prog_nodes": gv.size(prog),
-            "lossless": gv.value(dec) == gv.value(form),
+            "lossless": gv.value(dec, L) == gv.value(form, L),
             "recovered": rec, "colocated": colocated, "recovered_ok": all(colocated.values()),
         })
     for i, sent in enumerate(_SENT):

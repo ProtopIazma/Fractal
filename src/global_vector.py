@@ -29,6 +29,8 @@ import json
 import os
 from typing import Dict, List
 
+import numpy as np
+
 from src.fractal_vector import FractalVector
 from src.fsutil import sha256_file
 from src.padic_base import require_prime
@@ -62,9 +64,16 @@ class GlobalVector:
         return self._norm(("p",) + tuple(slots))
 
     def form_of(self, layout, slots: Dict[str, str]) -> Form:
-        """Собрать форму фразы из раскладки ``phrase_vector.PhraseLayout`` и ``slots``."""
-        return self.phrase(*[self.slot(r, layout.role_vector(r, w))
-                             for r, w in sorted(slots.items())])
+        """Собрать фразу из раскладки ``PhraseLayout`` и ``slots``.
+
+        Слот компактен: хранит ТОЛЬКО блок роли (``dc`` разрядов), а не полный вектор раскладки
+        (≈ в ``len(roles)`` раз меньше ⇒ быстрее хэши/память ``G``). ``value`` собирает вектор,
+        размещая блоки по ролям (нужен ``layout``).
+        """
+        parts = []
+        for r, w in sorted(slots.items()):
+            parts.append(("s", r, tuple(int(x) for x in layout._slot_block(r, w))))
+        return self.phrase(*parts)
 
     @staticmethod
     def _norm(form: Form) -> Form:
@@ -131,14 +140,24 @@ class GlobalVector:
             return ("p",) + tuple(self.decode(c) for c in prog[1:])
         return prog
 
-    def value(self, prog: Form) -> FractalVector:
-        """Вычислить вектор формы/программы (сумма слотов)."""
+    def value(self, prog: Form, layout=None) -> FractalVector:
+        """Вычислить вектор формы/программы.
+
+        ``layout`` нужен для компактных слотов (блоков): блок размещается в своей роли. Без
+        ``layout`` слот трактуется как готовый вектор (legacy).
+        """
         tag = prog[0]
         if tag == "R":
-            return self.value(self.defs[prog[1]])
+            return self.value(self.defs[prog[1]], layout)
         if tag == "s":
-            return FractalVector(prog[2], self.q)
-        vals = [self.value(c) for c in prog[1:]]
+            role, coords = prog[1], prog[2]
+            if layout is None:
+                return FractalVector(coords, self.q)
+            a, b = layout._role_slice(role)
+            full = np.zeros(int(layout.dim), dtype=np.int64)
+            full[a:b] = np.asarray(coords, dtype=np.int64)
+            return FractalVector(full, self.q)
+        vals = [self.value(c, layout) for c in prog[1:]]
         total = vals[0]
         for v in vals[1:]:
             total = total + v
