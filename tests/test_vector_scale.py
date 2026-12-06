@@ -9,7 +9,8 @@ from src.fractal_features import ConceptFeatures
 from src.fractal_memory import FractalMemory
 from src.multipos import build_typed_ontology, node_type
 from src.phrase_vector import PhraseLayout
-from src.vector_scale import cross_type_stats, hypernym_stats, memory_stats, stats
+from src.vector_scale import (cross_type_stats, hypernym_stats, memory_stats,
+                              stats, vector_collisions)
 
 _MINI = [
     ({"n:1": ["person"]}, {"n:1": []}, {"n:1": ""}, "entity"),
@@ -30,6 +31,12 @@ def test_stats():
     assert stats([]) == {"n": 0}
     r = stats([0.0, 0.5, 0.5, 1.0])
     assert r["n"] == 4 and r["min"] == 0.0 and r["max"] == 1.0 and r["frac_pos"] == 0.75
+
+
+def test_vector_collisions():
+    cf = ConceptFeatures({"a": ["x"], "b": ["x"], "c": ["y"]})
+    r = vector_collisions([cf.vector("a"), cf.vector("b"), cf.vector("c")])
+    assert r["n"] == 3 and r["distinct"] == 2 and r["collisions"] == 1
 
 
 def test_hypernym_and_cross_type():

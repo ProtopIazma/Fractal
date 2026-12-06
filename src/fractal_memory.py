@@ -87,3 +87,11 @@ class FractalMemory:
 
     def stats(self) -> dict:
         return {"n_phrases": len(self), "n_forms": len(self.gv.defs), "q": self.layout.q}
+
+    def vectors(self) -> List[FractalVector]:
+        """Копия списка векторов сохранённых фраз (для агрегатов/оценки)."""
+        return list(self._vecs)
+
+    def slots_list(self) -> List[Dict[str, str]]:
+        """Копия списка слотов сохранённых фраз."""
+        return list(self._slots)

@@ -275,7 +275,7 @@ ok = cf.vector("00007846") + cf.feature_vector("male") == cf.vector("09624168") 
 print("|person| + |male| == |male person| :", ok)
 ```
 
-Тесты: `pytest -q` → **273 passed, 1 skipped**.
+Тесты: `pytest -q` → **274 passed, 1 skipped**.
 
 > Windows-консоль (cp1251) не печатает `Γ`/кириллицу из отчётов скриптов → задан
 > `PYTHONUTF8=1` в `.env` (подхватывается VS Code и отладкой). В своём терминале:
@@ -338,6 +338,7 @@ print("|person| + |male| == |male person| :", ok)
 | `run_inductive.py` | Индукция: char vs char+gloss |
 | `run_vector_eval.py` | **Фаза 6** — proxy-оценка векторного слоя (реальный WordNet + контролируемый набор) |
 | `run_vector_scale.py` | Масштабный прогон векторного слоя на полном WordNet (агрегаты `d_p`, `recall@1`) |
+| `run_vector_growth.py` | Рост памяти/`G` под нагрузкой (кривая объём → коллизии/`recall@1`/`ref_share`) |
 | `run_vector_demo.py` | Демо векторного слоя на реальных словах (слова → предложения → память) |
 | `run_stage4_combine.py`/`run_stage4_recursive.py`/`run_stage4_invariants.py` | combine / рекурсия / инварианты |
 | `fetch_*.py` | Скачивание WordNet / RuWordNet / OMW / RU-OMW |
@@ -484,6 +485,12 @@ python -m src.cli classify --model models\model_unilan --word кошка
 **0.95**, под шумом **0.86**, `recall@5` **1.00**, `G` **0.25**. Картина согласована с EN:
 тип — грубый разряд, гипероним — тонкий; чтение устойчиво к дрейфу (единственное отличие —
 5/1817 гиперонимных пар в RU имеют совпавшие признаки: `frac_distinct = 0.997`).
+
+**Рост памяти под нагрузкой** (`scripts\run_vector_growth.py --n 1000`): объём 200→1000 фраз —
+`collisions = 0`, `recall@1 = 1.00`, `ref_share = 0.25` на **всех** чекпойнтах. Память
+масштабируется линейно без деградации (различные концепты ⇒ различные векторы), `G` стабильно
+сжимает каждую фразу в один указатель (1 узел из 4). Коллизии возможны лишь при повторах фраз или
+совпавших векторах концептов.
 
 ## 8. Ограничения (честно)
 - no-leak режим — паритет/край с Poincaré; routing из видимого графа не помогает (был утечкой).

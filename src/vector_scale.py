@@ -16,7 +16,8 @@ from typing import Dict, Iterable, List, Sequence, Tuple
 
 import numpy as np
 
-__all__ = ["stats", "distinct_stats", "hypernym_stats", "cross_type_stats", "recall_at1", "memory_stats"]
+__all__ = ["stats", "distinct_stats", "vector_collisions", "hypernym_stats",
+           "cross_type_stats", "recall_at1", "memory_stats"]
 
 
 def stats(xs: Iterable[float]) -> Dict[str, float]:
@@ -73,6 +74,15 @@ def cross_type_stats(cf, ontology, ids: Sequence[str], type_of, n: int = 2000,
             va = cf.vector(a)
             pairs.append((va.vq(cf.vector(b)), va.dim))
     return distinct_stats(pairs)
+
+
+def vector_collisions(vectors: Iterable) -> Dict[str, float]:
+    """Сколько РАЗЛИЧНЫХ векторов среди данных (коллизии = повторяющиеся значения)."""
+    vs = list(vectors)
+    n = len(vs)
+    keys = {tuple(int(x) for x in v.coords) for v in vs}
+    return {"n": n, "distinct": len(keys), "collisions": n - len(keys),
+            "frac_unique": (len(keys) / n) if n else float("nan")}
 
 
 def memory_stats(memory, queries: Sequence[Tuple[dict, str]], k: int = 1) -> Dict[str, float]:
