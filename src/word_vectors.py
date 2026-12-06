@@ -19,7 +19,7 @@ from __future__ import annotations
 
 from typing import Iterable, List, Optional
 
-from src.fractal_features import ConceptFeatures, concept_feature_sets
+from src.fractal_features import ConceptFeatures, cap_features, concept_feature_sets
 from src.multipos import (ROOT, load_ruwordnet_multipos, load_wordnet_multipos,
                           node_type as _node_type, type_features)
 
@@ -30,7 +30,8 @@ class WordVectors:
     """Векторы слов из типизированной онтологии + лексикона признаков."""
 
     def __init__(self, ontology, lexicon: Iterable[str],
-                 ids: Optional[Iterable[str]] = None, mode: str = "onehot"):
+                 ids: Optional[Iterable[str]] = None, mode: str = "onehot",
+                 max_features: int = None):
         self.ontology = ontology
         self.lexicon = {str(w).lower() for w in lexicon}
         self.mode = mode
@@ -52,6 +53,10 @@ class WordVectors:
                 lemma_feats.setdefault(w, set()).update(feats)
                 self._senses.setdefault(w, []).append(sid)
         self.concepts = ConceptFeatures(lemma_feats, mode=mode)
+        if max_features:
+            lemma_feats, keep = cap_features(lemma_feats, int(max_features))
+            self._id_feats = {s: (set(fs) & keep) for s, fs in self._id_feats.items()}
+            self.concepts = ConceptFeatures(lemma_feats, mode=mode)
 
     # ---- доступ ----
 

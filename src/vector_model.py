@@ -32,9 +32,10 @@ class VectorModel:
     """Единый объект: слова → векторы → предложения → ассоциативная память."""
 
     def __init__(self, ontology, lexicon: Iterable[str],
-                 ids: Optional[Iterable[str]] = None, mode: str = "onehot"):
+                 ids: Optional[Iterable[str]] = None, mode: str = "onehot",
+                 max_features: int = None):
         self.ontology = ontology
-        self.wv = WordVectors(ontology, lexicon, ids=ids, mode=mode)
+        self.wv = WordVectors(ontology, lexicon, ids=ids, mode=mode, max_features=max_features)
         self.layout = self.wv.layout()
         self.memory = FractalMemory(self.layout)
 

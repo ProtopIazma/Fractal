@@ -25,7 +25,7 @@ from src.fractal_vector import FractalSpace, FractalVector
 from src.padic_base import next_prime, require_prime
 from src.semantic_vectors import tokens
 
-__all__ = ["FeatureBasis", "ConceptFeatures", "own_features", "concept_feature_sets"]
+__all__ = ["FeatureBasis", "ConceptFeatures", "own_features", "concept_feature_sets", "cap_features"]
 
 
 def own_features(texts: Iterable[str], lexicon: Set[str]) -> Set[str]:
@@ -37,6 +37,22 @@ def own_features(texts: Iterable[str], lexicon: Set[str]) -> Set[str]:
             if tok in lex:
                 out.add(tok)
     return out
+
+
+def cap_features(feature_sets: Dict[str, Iterable[str]], max_features: int):
+    """Оставить ``max_features`` самых частых признаков (по document frequency).
+
+    Снижает размерность ``dc`` (лексикон глоссов → сотни) — ключевое для масштаба памяти.
+    Возвращает ``(урезанные_наборы, множество_оставленных_признаков)``.
+    """
+    counts: Dict[str, int] = {}
+    for fs in feature_sets.values():
+        for f in set(fs):
+            counts[f] = counts.get(f, 0) + 1
+    if max_features is None or len(counts) <= int(max_features):
+        return feature_sets, set(counts)
+    keep = {f for f, _ in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))[:int(max_features)]}
+    return {c: frozenset(set(fs) & keep) for c, fs in feature_sets.items()}, keep
 
 
 def _prioritize(feats: Iterable[str], priority: Iterable[str]) -> List[str]:

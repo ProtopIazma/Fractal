@@ -21,7 +21,7 @@ import numpy as np
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-from src.fractal_features import ConceptFeatures, concept_feature_sets   # noqa: E402
+from src.fractal_features import ConceptFeatures, cap_features, concept_feature_sets   # noqa: E402
 from src.fractal_memory import FractalMemory                             # noqa: E402
 from src.multipos import load_wordnet_multipos, node_type                # noqa: E402
 from src.phrase_vector import PhraseLayout                               # noqa: E402
@@ -36,6 +36,7 @@ def main() -> int:
     ap.add_argument("--limit", type=int, default=1500)
     ap.add_argument("--n", type=int, default=3000)
     ap.add_argument("--sample", type=int, default=120)
+    ap.add_argument("--features", type=int, default=0)     # top-K признаков (0 = без ограничения)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--save", action="store_true")
     ap.add_argument("--out", default=os.path.join(ROOT, "results", "vector"))
@@ -61,6 +62,9 @@ def main() -> int:
         lex |= set(tokens(" ".join(onto.labels.get(i, ())) + " " + onto.glosses.get(i, "")))
     fs = dict(concept_feature_sets(onto, ids, lex))
     fs = {i: set(fs.get(i, ())) | {f"type:{node_type(onto, i)}"} for i in ids}
+    dim_uncapped = len({f for s in fs.values() for f in s})
+    if args.features:
+        fs, _ = cap_features(fs, args.features)
     cf = ConceptFeatures(fs)
     nouns = [i for i in ids if node_type(onto, i) == "entity"]
     verbs = [i for i in ids if node_type(onto, i) == "action"]
@@ -97,7 +101,8 @@ def main() -> int:
                       "mean_prog_over_form": sum(pr) / max(1, sum(fr))})
 
     os.makedirs(args.out, exist_ok=True)
-    res = {"n": args.n, "nouns": len(nouns), "verbs": len(verbs), "curve": curve}
+    res = {"n": args.n, "nouns": len(nouns), "verbs": len(verbs),
+           "features": int(cf.basis.space.dim), "features_uncapped": dim_uncapped, "curve": curve}
     if args.save:
         path = os.path.join(args.out, "corpus_memory.json")
         res["save_sha256"] = mem.save(path)
