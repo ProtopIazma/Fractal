@@ -344,6 +344,7 @@ print("|person| + |male| == |male person| :", ok)
 | `run_vector_eval.py` | **Фаза 6** — proxy-оценка векторного слоя (реальный WordNet + контролируемый набор) |
 | `run_vector_scale.py` | Масштабный прогон векторного слоя на полном WordNet (агрегаты `d_p`, `recall@1`) |
 | `run_vector_growth.py` | Рост памяти/`G` под нагрузкой (кривая объём → коллизии/`recall@1`/`ref_share`) |
+| `run_sentence_demo.py` | End-to-end: реальные слова → роли (по частям речи) → вектор → память/поиск |
 | `run_vector_demo.py` | Демо векторного слоя на реальных словах (слова → предложения → память) |
 | `run_stage4_combine.py`/`run_stage4_recursive.py`/`run_stage4_invariants.py` | combine / рекурсия / инварианты |
 | `fetch_*.py` | Скачивание WordNet / RuWordNet / OMW / RU-OMW |
@@ -496,6 +497,10 @@ python -m src.cli classify --model models\model_unilan --word кошка
 масштабируется линейно без деградации (различные концепты ⇒ различные векторы), `G` стабильно
 сжимает каждую фразу в один указатель (1 узел из 4). Коллизии возможны лишь при повторах фраз или
 совпавших векторах концептов.
+
+**Реальные предложения end-to-end** (`scripts\run_sentence_demo.py`): «dog chase cat» →
+`{pred:chase, agent:dog, patient:cat}` → вектор (support ≈133) → память; `recall@1 = 1.0` (все 4
+предложения, включая непереходное «bird fly» → `{pred:fly, agent:bird}`).
 
 ## 8. Ограничения (честно)
 - no-leak режим — паритет/край с Poincaré; routing из видимого графа не помогает (был утечкой).
