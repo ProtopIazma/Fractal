@@ -162,7 +162,9 @@ G (указатели) ─── безпотерянная фрактальна
 **Фразовый вектор (роли = блоки).** `|объект| + |действие| + |субъект| = |результат|`: каждая роль
 занимает свой блок (прямая сумма), поэтому **перестановка ролей различима** (а мешок слов — нет:
 `see+cat+dog` коммутативен), а **порядок слов не важен** (актив/пассив дают один вектор). Метрика —
-`max` по блокам `d_p`. `src/phrase_vector.py`.
+`max` по блокам `d_p`. `src/phrase_vector.py`. Роли можно выводить из **частей речи**
+(`role_parser.assign_roles(tokens, wv)`: SVO — действие = предикат, сущности до/после =
+агент/пациент; `VectorModel.sentence_from_tokens(...)`).
 
 **Глобальный вектор `G`.** Безпотерянная фрактальная грамматика с указателями (`src/global_vector.py`):
 `G` — растущий словарь форм; форма рекурсивна (`s`-слот / `p`-фраза / `R`-указатель); `encode`
@@ -277,7 +279,7 @@ ok = cf.vector("00007846") + cf.feature_vector("male") == cf.vector("09624168") 
 print("|person| + |male| == |male person| :", ok)
 ```
 
-Тесты: `pytest -q` → **275 passed, 1 skipped**.
+Тесты: `pytest -q` → **277 passed, 1 skipped**.
 
 > Windows-консоль (cp1251) не печатает `Γ`/кириллицу из отчётов скриптов → задан
 > `PYTHONUTF8=1` в `.env` (подхватывается VS Code и отладкой). В своём терминале:
@@ -324,6 +326,7 @@ print("|person| + |male| == |male person| :", ok)
 | `vector_scale.py` | **Масштабные агрегаты** векторного слоя (распределения `d_p`, `recall@1`) |
 | `vector_model.py` | **Фасад `VectorModel`**: один объект над слоем (слова → векторы → предложения → память `G`); фабрики из EN WordNet / RU RuWordNet |
 | `hybrid_model.py` | **Адаптер `HybridModel`**: геометрия (`BerkovichModel`) + алгебра (`VectorModel`) в одном доступе (`classify`/`vector`/`sentence`/`remember`/`explain`) |
+| `role_parser.py` | **Роли по частям речи**: токены → `{pred, agent, patient}` (SVO, type-driven) |
 
 ### `scripts/` — запуск и данные
 | Файл | Назначение |
@@ -345,11 +348,11 @@ print("|person| + |male| == |male person| :", ok)
 | `run_stage4_combine.py`/`run_stage4_recursive.py`/`run_stage4_invariants.py` | combine / рекурсия / инварианты |
 | `fetch_*.py` | Скачивание WordNet / RuWordNet / OMW / RU-OMW |
 
-### `tests/` — 42 файла тестов
+### `tests/` — 43 файла тестов
 Град-чеки, инварианты, capability, save/load, co-location, рост, WSD и векторный слой
 (`test_fractal_vector`, `test_fractal_features`, `test_phrase_vector`, `test_global_vector`,
 `test_multipos`, `test_vector_eval`, `test_fractal_memory`, `test_word_vectors`, `test_vector_scale`,
-`test_vector_model`, `test_hybrid_model`).
+`test_vector_model`, `test_hybrid_model`, `test_role_parser`).
 
 ### `models/`
 | Каталог | Что это |

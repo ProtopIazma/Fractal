@@ -65,6 +65,11 @@ class VectorModel:
         """Предложение из слов (роли-блоки) -> ``FractalVector``."""
         return self.layout.encode(slots)
 
+    def sentence_from_tokens(self, tokens) -> "FractalVector":
+        """Предложение из ПРОИЗВОЛЬНОЙ последовательности слов (роли — по частям речи)."""
+        from src.role_parser import assign_roles
+        return self.sentence(assign_roles(list(tokens), self.wv))
+
     def remember(self, slots: Dict[str, str], label: Optional[str] = None) -> int:
         return self.memory.remember(slots, label)
 
