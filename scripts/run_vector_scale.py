@@ -89,6 +89,17 @@ def main() -> int:
             mem.remember(slots, f"s{j}")
             queries.append((slots, f"s{j}"))
     res["memory"] = memory_stats(mem, queries)
+    keys = set(cf.feature_sets)
+    noisy = []
+    for slots, label in queries:                       # шумный запрос: агент -> его гипероним
+        ps = [x for x in onto.parents.get(slots["agent"], ())
+              if not x.startswith("__") and x in keys]
+        if ps:
+            ns = dict(slots)
+            ns["agent"] = ps[0]
+            noisy.append((ns, label))
+    res["memory_noise"] = memory_stats(mem, noisy)     # толерантность к семантическому дрейфу
+    res["memory_at5"] = memory_stats(mem, queries, k=5)
     res["grammar"] = grammar_proxies(mem.gv, layout, [s for s, _ in queries]) if queries else {}
 
     print(json.dumps(res, ensure_ascii=False, indent=2))

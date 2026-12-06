@@ -75,16 +75,16 @@ def cross_type_stats(cf, ontology, ids: Sequence[str], type_of, n: int = 2000,
     return distinct_stats(pairs)
 
 
-def memory_stats(memory, queries: Sequence[Tuple[dict, str]]) -> Dict[str, float]:
-    """Точность ``recall@1`` по списку ``(slots, label)``."""
+def memory_stats(memory, queries: Sequence[Tuple[dict, str]], k: int = 1) -> Dict[str, float]:
+    """Точность ``recall@k``: доля запросов, где истинная метка попала в top-``k``."""
     ok = 0
     for slots, label in queries:
-        top = memory.recall(slots, k=1)
-        if top and top[0][0] == label:
+        top = memory.recall(slots, k=k)
+        if any(l == label for l, _ in top):
             ok += 1
-    return {"n": len(queries), "at1": (ok / len(queries)) if queries else float("nan")}
+    return {"n": len(queries), f"at{k}": (ok / len(queries)) if queries else float("nan")}
 
 
 def recall_at1(memory, queries) -> Dict[str, float]:
-    """Псевдоним ``memory_stats`` (обратная совместимость имени)."""
-    return memory_stats(memory, queries)
+    """Псевдоним ``memory_stats(k=1)`` (обратная совместимость имени)."""
+    return memory_stats(memory, queries, 1)
