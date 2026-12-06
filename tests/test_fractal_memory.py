@@ -71,3 +71,16 @@ def test_stats_and_growth():
         m.remember(s, f"p{i}")
     st = m.stats()
     assert st["n_phrases"] == 3 and st["n_forms"] > 0 and st["q"] == m.layout.q
+
+
+def test_recall_exact_first_under_underflow():
+    """Ранжирование по ``v_q``: точное совпадение первое даже при float-underflow далёкой пары."""
+    feats = {f"w{i}": [f"f{i}"] for i in range(200)}
+    feats["cat"] = [f"f{i}" for i in range(180)]          # длинный общий префикс
+    feats["dog"] = [f"f{i}" for i in range(180)] + ["zz"]  # различие в глубоком разряде
+    feats["see"] = ["act"]
+    L = PhraseLayout(ConceptFeatures(feats))
+    m = FractalMemory(L)
+    m.remember({"pred": "see", "agent": "dog"}, "dog")    # индекс 0
+    m.remember({"pred": "see", "agent": "cat"}, "cat")    # индекс 1
+    assert m.recall({"pred": "see", "agent": "cat"})[0][0] == "cat"

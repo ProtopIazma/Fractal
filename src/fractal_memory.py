@@ -21,6 +21,8 @@ from __future__ import annotations
 
 from typing import Dict, List, Optional, Tuple
 
+import numpy as np
+
 from src.global_vector import GlobalVector
 from src.fractal_vector import FractalVector
 
@@ -61,22 +63,49 @@ class FractalMemory:
         self._labels.append(label)
         return len(self._vecs) - 1
 
-    def _dist_roles(self, a: FractalVector, b: FractalVector, roles) -> float:
-        ds = [self.layout.slot_vector(a, r).distance(self.layout.slot_vector(b, r)) for r in roles]
-        return max(ds) if ds else 0.0
+    def _matrix(self) -> np.ndarray:
+        """Матрица сохранённых векторов ``(n, dim)`` (кэш; перестраивается при росте)."""
+        n = len(self._vecs)
+        M = getattr(self, "_Mcache", None)
+        if M is None or M.shape[0] != n:
+            M = (np.vstack([v.coords for v in self._vecs]) if n
+                 else np.zeros((0, int(self.layout.dim)), dtype=int))
+            self._Mcache = M
+        return M
+
+    def _cols(self, roles) -> np.ndarray:
+        cols: List[int] = []
+        for r in roles:
+            a, b = self.layout._role_slice(r)
+            cols.extend(range(a, b))
+        return np.asarray(cols, dtype=int)
 
     def recall(self, slots: Dict[str, str], k: int = 1,
                partial: bool = True) -> List[Tuple[Optional[str], float]]:
-        """Ближайшие ``k`` фраз по РОЛЯМ запроса.
+        """Ближайшие ``k`` фраз по РОЛЯМ запроса (векторизовано; ранжирование по ``v_q``).
 
         ``partial=True`` — сравниваются только роли, присутствующие в ``slots`` (пропущенные —
-        «джокер»); ``partial=False`` — все роли раскладки (пустые блоки сравниваются как значения).
+        «джокер»); ``partial=False`` — все разряды вектора. Ранжируем по индексу первого различия
+        ``v_q`` (``-1`` = совпадение), а НЕ по float ``q**(-v_q)``: при глубоком различии float
+        **уходит в 0** (underflow), и точное совпадение могло бы проиграть по порядку.
         """
-        q = self.layout.encode(slots)
-        roles = tuple(slots) if partial else self.layout.roles
-        ds = [self._dist_roles(q, v, roles) for v in self._vecs]
-        order = sorted(range(len(ds)), key=lambda i: (ds[i], i))
-        return [(self._labels[i], ds[i]) for i in order[:max(1, int(k))]]
+        n = len(self._vecs)
+        if n == 0:
+            return []
+        q = self.layout.encode(slots).coords
+        if partial:
+            cols = self._cols(tuple(slots))
+            qsub = q[cols]
+            M = self._matrix()[:, cols]
+        else:
+            qsub = q
+            M = self._matrix()
+        diff = (M != qsub[None, :])
+        anyd = diff.any(axis=1)
+        vq = np.where(anyd, np.argmax(diff, axis=1), -1)
+        order = np.argsort(vq, kind="stable")[:max(1, int(k))]
+        dists = np.where(vq >= 0, np.float_power(self.layout.q, -np.maximum(vq, 0)), 0.0)
+        return [(self._labels[int(i)], float(dists[int(i)])) for i in order]
 
     def recall_superposition(self, slots: Dict[str, str], k: int = 1) -> List[Tuple[Optional[str], float]]:
         """Ближайшие ``k`` фраз по суперпозиции (мешок слов) — роли теряются."""
