@@ -357,6 +357,7 @@ print("|person| + |male| == |male person| :", ok)
 | `run_sentence_reconstruct.py` | Реконструкция из `G`: указатель → форма → слова (round-trip, со-локация) |
 | `run_sentence_demo_ru.py` | RU end-to-end (RuWordNet): слова → роли (`adj_pos=post`) → вектор → `G` → слова |
 | `run_mdl_eval.py` | MDL «указатель vs инлайн»: экономика сжатия `G` (порог повторов, `min_ref_size`) |
+| `run_batch_demo.py` | Сводный отчёт EN+RU: роли/модификаторы/`G`/реконструкция одной командой |
 | `run_vector_demo.py` | Демо векторного слоя на реальных словах (слова → предложения → память) |
 | `run_stage4_combine.py`/`run_stage4_recursive.py`/`run_stage4_invariants.py` | combine / рекурсия / инварианты |
 | `fetch_*.py` | Скачивание WordNet / RuWordNet / OMW / RU-OMW |
@@ -547,6 +548,11 @@ python -m src.cli classify --model models\model_unilan --word кошка
 инлайна (`R·S`); выгода с **2-го повтора** (`R* = ceil(S/(S−1)) = 2`). На корпусе 12 предложений
 (4 формы × 3) — `inline 42` узла против `словарь 12` (`ref_share = 1.0`); порог `min_ref_size` выше
 размера формы ломает сжатие (`m = 3` → 15 узлов).
+
+**Батч-демо EN+RU** (`scripts\run_batch_demo.py`): одной командой — обе модели (EN WordNet +
+RU RuWordNet): роли, модификаторы (EN `pre` → `agent = [big, dog]`; RU `post` →
+`patient = [большой, кошка]`), запись в `G`, безпотерянная реконструкция (со-локация) и `recall@1`
+— корректно для **обоих** языков.
 
 ## 8. Ограничения (честно)
 - no-leak режим — паритет/край с Poincaré; routing из видимого графа не помогает (был утечкой).
