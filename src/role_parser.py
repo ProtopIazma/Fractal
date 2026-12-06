@@ -20,7 +20,13 @@ from __future__ import annotations
 
 from typing import Dict, List, Optional
 
-__all__ = ["assign_roles"]
+__all__ = ["assign_roles", "EN_CUES", "RU_CUES"]
+
+# предлог-маркер -> роль (для назначения доп. ролей из поверхностной формы)
+EN_CUES = {"to": "recipient", "with": "instrument", "by": "instrument",
+           "in": "location", "at": "location", "on": "location", "into": "location"}
+RU_CUES = {"к": "recipient", "ко": "recipient", "с": "instrument", "со": "instrument",
+           "в": "location", "во": "location", "на": "location"}
 
 
 def _type(wv, word: str) -> Optional[str]:
@@ -28,17 +34,19 @@ def _type(wv, word: str) -> Optional[str]:
     return ts[0] if ts else None
 
 
-def assign_roles(tokens: List[str], wv, adj_pos: str = "pre") -> Dict[str, str]:
-    """Токены → ``{pred, agent, patient}`` (по типам; неизвестные слова игнорируются).
+def assign_roles(tokens: List[str], wv, adj_pos: str = "pre", cues: Dict[str, str] = None) -> Dict[str, str]:
+    """Токены → ``{pred, agent, patient, recipient, instrument, location, …}`` (по типам).
 
-    **Модификаторы**: ``property``-слова прикрепляются к сущности-голове по порядку слов:
-    ``adj_pos="pre"`` (EN: прил. перед сущ.) — к **следующей** сущности; ``adj_pos="post"``
-    (RU: прил. после сущ.) — к **предыдущей**. Значение слота = ``[мод., … , голова]``.
+    **Модификаторы**: ``property``-слова крепятся к сущности-голове по порядку слов (``adj_pos``:
+    ``pre`` — к следующей, ``post`` — к предыдущей); значение слота = ``[мод., … , голова]``.
+    **Доп. роли**: если перед сущностью стоит предлог-маркер из ``cues`` (``{предлог: роль}``),
+    сущность получает эту роль (``recipient``/``instrument``/``location``).
     """
     toks = [str(t).strip().lower() for t in tokens if str(t).strip()]
     known = [t for t in toks if wv.has(t)]
     if not known:
         return {}
+    cues = {str(k).lower(): v for k, v in (cues or {}).items()}
 
     pred: Optional[str] = None
     pidx = -1
@@ -65,16 +73,32 @@ def assign_roles(tokens: List[str], wv, adj_pos: str = "pre") -> Dict[str, str]:
         mods = attach.get(idx, [])
         return (mods + [t]) if mods else t
 
-    if pred is not None:
-        before = [e for e in ents if e[0] < pidx]
-        after = [e for e in ents if e[0] > pidx]
-        agent_t = before[0] if before else None
-        patient_t = after[0] if after else (before[1] if len(before) > 1 else None)
-        agent = val(agent_t[0], agent_t[1]) if agent_t else None
-        patient = val(patient_t[0], patient_t[1]) if patient_t else None
-    else:
-        agent = val(ents[0][0], ents[0][1]) if ents else known[0]
-        patient = val(ents[1][0], ents[1][1]) if len(ents) > 1 else None
+    ent_role: Dict[int, str] = {}                     # роль по предлогу-маркеру
+    for i, t in ents:
+        cue = toks[i - 1] if i - 1 >= 0 else None
+        r = cues.get(cue) if cue else None
+        if r:
+            ent_role[i] = r
 
-    slots: Dict[str, object] = {"pred": pred, "agent": agent, "patient": patient}
+    slots: Dict[str, object] = {}
+    if pred is not None:
+        slots["pred"] = pred
+    for i, t in ents:                                  # явные роли (recipient/instrument/location)
+        r = ent_role.get(i)
+        if r and r not in slots:
+            slots[r] = val(i, t)
+
+    rem = [(i, t) for (i, t) in ents if i not in ent_role]
+    if pred is None:
+        before, after = rem, []
+    else:
+        before = [e for e in rem if e[0] < pidx]
+        after = [e for e in rem if e[0] > pidx]
+    if "agent" not in slots and before:
+        slots["agent"] = val(before[0][0], before[0][1])
+    if "patient" not in slots and after:
+        slots["patient"] = val(after[0][0], after[0][1])
+    if "patient" not in slots and len(before) > 1:
+        slots["patient"] = val(before[1][0], before[1][1])
+
     return {k: v for k, v in slots.items() if v is not None}

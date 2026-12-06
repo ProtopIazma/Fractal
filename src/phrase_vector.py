@@ -32,7 +32,7 @@ from src.fractal_vector import FractalSpace, FractalVector
 
 __all__ = ["PhraseLayout"]
 
-_DEFAULT_ROLES = ("pred", "agent", "patient")
+_DEFAULT_ROLES = ("pred", "agent", "patient", "recipient", "instrument", "location")
 _DEFAULT_FLAGS = ("question",)
 
 

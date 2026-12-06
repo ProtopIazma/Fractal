@@ -97,6 +97,16 @@ def test_role_vector_is_block_padded():
     assert rv.coords.size == L.dim
 
 
+def test_extra_roles_present():
+    """Раскладка содержит доп. роли (recipient/instrument/location); их блок заполняется."""
+    for r in ("recipient", "instrument", "location"):
+        assert r in _layout().roles
+    L = PhraseLayout(ConceptFeatures({"dog": ["d"], "cat": ["c"], "bird": ["b"], "see": ["a"]}))
+    v = L.encode({"pred": "see", "agent": "dog", "patient": "cat", "instrument": "bird"})
+    assert not L.slot_vector(v, "instrument").is_zero()
+    assert L.slot_vector(v, "location").is_zero()          # пустая роль -> нулевой блок
+
+
 def test_modifier_keeps_slot_type():
     """Модификатор даёт ТОЛЬКО контентные признаки: тип слота не меняется."""
     cf = ConceptFeatures({"dog": ["type:entity", "d"],
