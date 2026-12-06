@@ -37,9 +37,9 @@ def test_hypernym_and_cross_type():
     cf = _cf(onto)
     ids = [n for n in onto.node_ids if not n.startswith("__")]
     h = hypernym_stats(cf, onto, ids)
-    assert h["n"] == 2 and h["frac_pos"] == 1.0          # man->person, woman->person (тип совпал)
+    assert h["n"] == 2 and h["frac_distinct"] == 1.0     # man->person, woman->person (тип совпал)
     c = cross_type_stats(cf, onto, ids, lambda n: node_type(onto, n), n=50, seed=0)
-    assert c["n"] > 0 and c["frac_pos"] == 1.0           # разные типы всегда различимы
+    assert c["n"] > 0 and c["frac_distinct"] == 1.0       # разные типы всегда различимы
 
 
 def test_memory_recall_at1():

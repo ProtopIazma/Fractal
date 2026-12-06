@@ -16,7 +16,7 @@ from typing import Dict, Iterable, List, Sequence, Tuple
 
 import numpy as np
 
-__all__ = ["stats", "hypernym_stats", "cross_type_stats", "recall_at1", "memory_stats"]
+__all__ = ["stats", "distinct_stats", "hypernym_stats", "cross_type_stats", "recall_at1", "memory_stats"]
 
 
 def stats(xs: Iterable[float]) -> Dict[str, float]:
@@ -29,27 +29,50 @@ def stats(xs: Iterable[float]) -> Dict[str, float]:
             "frac_pos": sum(1 for x in xs if x > 0.0) / len(xs)}
 
 
+def distinct_stats(pairs) -> Dict[str, float]:
+    """Статистика по парам ``(v_q, dim)``: доля различных + распределение оценки ``v_q``.
+
+    ВАЖНО: различие считаем через ``v_q`` (индекс первого различающегося разряда), а НЕ через
+    float ``q**(-v_q)`` — при больших ``v_q`` последнее **уходит в 0** (underflow float64).
+    Это исправляет ложное «гиперонимы почти не разделяются».
+    """
+    pairs = list(pairs)
+    n = len(pairs)
+    if n == 0:
+        return {"n": 0}
+    vq = [int(j) for j, dim in pairs if j < dim]
+    return {"n": n, "frac_distinct": len(vq) / n,
+            "vq_mean": float(mean(vq)) if vq else float("nan"),
+            "vq_median": float(median(vq)) if vq else float("nan"),
+            "vq_max": int(max(vq)) if vq else -1}
+
+
 def hypernym_stats(cf, ontology, ids: Sequence[str]) -> Dict[str, float]:
-    """Распределение ``d_p(child, parent)`` по рёбрам, оба конца которых в ``ids``."""
+    """Статистика ``v_q(child, parent)`` по рёбрам, оба конца которых в ``ids``."""
     s = set(ids)
-    ds = [cf.vector(c).distance(cf.vector(p))
-          for c in ids for p in ontology.parents.get(c, ()) if p in s and p != c]
-    return stats(ds)
+    pairs = []
+    for c in ids:
+        vc = cf.vector(c)
+        for p in ontology.parents.get(c, ()):
+            if p in s and p != c:
+                pairs.append((vc.vq(cf.vector(p)), vc.dim))
+    return distinct_stats(pairs)
 
 
 def cross_type_stats(cf, ontology, ids: Sequence[str], type_of, n: int = 2000,
                      seed: int = 0) -> Dict[str, float]:
-    """Распределение ``d_p`` на случайных парах **разных типов** (ожидается ≈ 1)."""
+    """Статистика ``v_q`` на случайных парах **разных типов** (все должны быть различимы)."""
     rng = np.random.default_rng(seed)
     ids = list(ids)
-    ds: List[float] = []
+    pairs = []
     guard = 0
-    while len(ds) < n and guard < n * 50 and ids:
+    while len(pairs) < n and guard < n * 50 and ids:
         guard += 1
         a, b = ids[int(rng.integers(0, len(ids)))], ids[int(rng.integers(0, len(ids)))]
         if a != b and type_of(a) != type_of(b):
-            ds.append(cf.vector(a).distance(cf.vector(b)))
-    return stats(ds)
+            va = cf.vector(a)
+            pairs.append((va.vq(cf.vector(b)), va.dim))
+    return distinct_stats(pairs)
 
 
 def memory_stats(memory, queries: Sequence[Tuple[dict, str]]) -> Dict[str, float]:
