@@ -15,6 +15,19 @@ def _onto(name, labels):
                     labels={n["id"]: tuple(n["lem"]) for n in labels}, parents={})
 
 
+def test_align_by_ili_links_by_offset(tmp_path):
+    """D4b: RU-лемма -> EN-offset -> EN-леммы (мост по смыслу, не по строке)."""
+    from src.cross_align import align_by_ili
+    tab = tmp_path / "omw-ru.tab"
+    tab.write_text("00001740-n" + chr(9) + "rus:lemma" + chr(9) + "table_ru" + chr(10),
+                   encoding="utf-8")
+    ru_onto = _onto("ru", [{"id": "ru1", "lem": ["table_ru"]}])
+    en_onto = _onto("en", [{"id": "n:00001740", "lem": ["table", "board"]}])
+    r = align_by_ili({"ru1": ["table_ru"]}, str(tab), en_onto)
+    assert r["n_linked"] == 1 and r["link_frac"] == 1.0
+    assert r["sample"]["table_ru"][0] == "00001740"
+
+
 def test_share_key_and_align():
     en = _onto("en", [{"id": "en1", "lem": ["cat", "feline"]},
                       {"id": "en2", "lem": ["man"]}])
