@@ -144,3 +144,9 @@ class PhraseLayout:
         ds = [self.slot_vector(a, r).distance(self.slot_vector(b, r)) for r in self.roles]
         ds += [0.0 if self.has_flag(a, f) == self.has_flag(b, f) else 1.0 for f in self.flags]
         return max(ds) if ds else 0.0
+
+    def valency_distance(self, slots_a: Dict[str, str], slots_b: Dict[str, str],
+                         dag=None) -> float:
+        """Структурное расстояние **наборов ролей** (валентность) с ролевым DAG (MERU-идея)."""
+        from src.role_dag import role_set_distance
+        return role_set_distance(slots_a.keys(), slots_b.keys(), dag)
