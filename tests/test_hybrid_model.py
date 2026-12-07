@@ -63,12 +63,38 @@ def test_sentence_memory_delegate():
 
 
 def test_place_with_type_filter():
-    """Тип как грубый фильтр размещения: кандидаты аннотируются и фильтруются."""
+    """Тип как грубый отбор: кандидаты аннотируются и (по умолчанию) ранжируются по типу."""
     h = _hybrid()
     r = h.place("cat", type="entity")
     assert r and all(c["type_match"] for c in r)             # тип совпал -> отобраны
     r2 = h.place("cat", type="action")
     assert r2 and not any(c["type_match"] for c in r2)       # нет совпадений -> все с пометкой
+
+
+class _FakeGeo:
+    """Заглушка геометрии: ``place`` возвращает заранее заданных кандидатов."""
+
+    def __init__(self, cands):
+        self._c = cands
+
+    def place(self, word, level=None):
+        return [dict(x) for x in self._c]
+
+    def classify(self, word, level=None):
+        return []
+
+    def info(self):
+        return {"n_nodes": 0}
+
+
+def test_place_boost_and_filter():
+    """Boosting: совпавший типом — первым; filter=True — несовпавшие отброшены."""
+    cands = [{"node": "n1", "lemmas": ["cat"]}, {"node": "n2", "lemmas": ["see"]}]
+    h = HybridModel(_FakeGeo(cands), _algebra())
+    r = h.place("zzz", type="action")                        # boost по умолчанию
+    assert [c["node"] for c in r] == ["n2", "n1"]            # совпавший типом вперёд
+    rf = h.place("zzz", type="action", filter=True)
+    assert [c["node"] for c in rf] == ["n2"] and all(c["type_match"] for c in rf)
 
 
 def test_hybrid_save_load(tmp_path):

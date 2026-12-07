@@ -62,12 +62,14 @@ class HybridModel:
     def recall(self, slots: Dict[str, str], k: int = 1):
         return self.algebra.recall(slots, k)
 
-    def place(self, word: str, type: Optional[str] = None, level: Optional[int] = None) -> List[dict]:
-        """Разместить слово в геометрии с **фильтром по типу** (``type`` как грубый отбор).
+    def place(self, word: str, type: Optional[str] = None, level: Optional[int] = None,
+              filter: bool = False) -> List[dict]:
+        """Разместить слово в геометрии с учётом **типа** (``type`` как грубый отбор).
 
         Тип берётся из ``type`` или из алгебры (``algebra.type(word)``). Кандидаты геометрии
-        аннотируются ``types`` (типы их лемм по алгебре) и ``type_match``; если тип задан и есть
-        совпадения — возвращаются только совпавшие, иначе все (с пометкой).
+        аннотируются ``types`` (типы их лемм по алгебре) и ``type_match``. По умолчанию —
+        **boosting**: совпавшие типом идут первыми (стабильно), остальные следом. При
+        ``filter=True`` несовпавшие отбрасываются (если есть хотя бы одно совпадение).
         """
         t = type if type is not None else (self.algebra.type(word) if self.algebra.has(word) else None)
         cands = self.geometry.place(word, level=level)
@@ -78,8 +80,10 @@ class HybridModel:
             rec["types"] = sorted(x for x in types if x)
             rec["type_match"] = (t is None) or (t in rec["types"])
             out.append(rec)
-        if t is not None and any(c["type_match"] for c in out):
+        if t is not None and filter and any(c["type_match"] for c in out):
             return [c for c in out if c["type_match"]]
+        if t is not None:                                    # boosting: совпавшие — вперёд (stable)
+            out.sort(key=lambda c: not c["type_match"])
         return out
 
     # ---- сводка ----
