@@ -301,7 +301,7 @@ ok = cf.vector("00007846") + cf.feature_vector("male") == cf.vector("09624168") 
 print("|person| + |male| == |male person| :", ok)
 ```
 
-Тесты: `pytest -q` → **290 passed, 1 skipped**.
+Тесты: `pytest -q` → **292 passed, 1 skipped**.
 
 > Windows-консоль (cp1251) не печатает `Γ`/кириллицу из отчётов скриптов → задан
 > `PYTHONUTF8=1` в `.env` (подхватывается VS Code и отладкой). В своём терминале:
@@ -380,11 +380,11 @@ print("|person| + |male| == |male person| :", ok)
 | `run_stage4_combine.py`/`run_stage4_recursive.py`/`run_stage4_invariants.py` | combine / рекурсия / инварианты |
 | `fetch_*.py` | Скачивание WordNet / RuWordNet / OMW / RU-OMW |
 
-### `tests/` — 43 файла тестов
+### `tests/` — 44 файла тестов
 Град-чеки, инварианты, capability, save/load, co-location, рост, WSD и векторный слой
 (`test_fractal_vector`, `test_fractal_features`, `test_phrase_vector`, `test_global_vector`,
 `test_multipos`, `test_vector_eval`, `test_fractal_memory`, `test_word_vectors`, `test_vector_scale`,
-`test_vector_model`, `test_hybrid_model`, `test_role_parser`).
+`test_vector_model`, `test_hybrid_model`, `test_role_parser`, `test_cli_vector`).
 
 ### `models/`
 | Каталог | Что это |
