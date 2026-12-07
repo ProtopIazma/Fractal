@@ -190,6 +190,12 @@ G (указатели) ─── безпотерянная фрактальна
 **Взаимовычислимость внутри языка держится строго (100%)** для обоих языков одинаково.
 Сжатие «строго по профилю рёбер» на прореженном наборе не экономит (`compress = 1.0`) —
 нужен D2b (обучение/слияние генераторов по корреляции), затем согласование Δ EN↔RU (D4).
+
+**D4 (согласование Δ EN↔RU по ILI).** `src/cross_align.py`: прямой «мост по лемме»
+(`align_diffs`) на реальных данных даёт `shared = 0` — поверхностные леммы EN (`male`) и RU
+(`мужской`) **не совпадают**, т.к. языки разные. ⇒ нужен **настоящий ILI-провайдер** (пары
+offset OMW `omw-1.4.zip` + RU-OMW `omw-ru.tab`), который связывает дифференции по смыслу, а не
+по строке. Это следующий под-шаг (D4b), опирается на `src/omw.py`.
 Условие действует **внутри языка** (EN, RU — идентично) и **между языками** (`кот = cat + male`,
 `кошка = cat + female`). Следствие этапа: сначала пересчитать/переобучить языковые сети до
 взаимовычислимости внутри, затем связать EN↔RU, затем **слиянием** собрать `unilan` (языковые
@@ -329,7 +335,7 @@ ok = cf.vector("00007846") + cf.feature_vector("male") == cf.vector("09624168") 
 print("|person| + |male| == |male person| :", ok)
 ```
 
-Тесты: `pytest -q` → **298 passed, 1 skipped**.
+Тесты: `pytest -q` → **299 passed, 1 skipped**.
 
 > Windows-консоль (cp1251) не печатает `Γ`/кириллицу из отчётов скриптов → задан
 > `PYTHONUTF8=1` в `.env` (подхватывается VS Code и отладкой). В своём терминале:
@@ -379,6 +385,7 @@ print("|person| + |male| == |male person| :", ok)
 | `role_parser.py` | **Роли по частям речи**: токены → `{pred, agent, patient, …}` (SVO, type-driven) |
 | `role_dag.py` | **Ролевой DAG**: частичный порядок ролей, `role_set_distance` (валентность) |
 | `diff_basis.py` | **Базис дифференций Δ**: взаимовычислимость `v=u+Δ`/`v−Δ=u`; `reversibility_report`; `cluster_diffs` (D2 сжатие) |
+| `cross_align.py` | **D4**: согласование дифференций EN↔RU (по общей лемме; реальный мост — ILI-провайдер) |
 
 ### `scripts/` — запуск и данные
 | Файл | Назначение |
@@ -410,12 +417,12 @@ print("|person| + |male| == |male person| :", ok)
 | `run_stage4_combine.py`/`run_stage4_recursive.py`/`run_stage4_invariants.py` | combine / рекурсия / инварианты |
 | `fetch_*.py` | Скачивание WordNet / RuWordNet / OMW / RU-OMW |
 
-### `tests/` — 47 файлов тестов
+### `tests/` — 48 файлов тестов
 Град-чеки, инварианты, capability, save/load, co-location, рост, WSD и векторный слой
 (`test_fractal_vector`, `test_fractal_features`, `test_phrase_vector`, `test_global_vector`,
 `test_multipos`, `test_vector_eval`, `test_fractal_memory`, `test_word_vectors`, `test_vector_scale`,
 `test_vector_model`, `test_hybrid_model`, `test_role_parser`, `test_cli_vector`, `test_role_dag`,
-`test_diff_basis`).
+`test_diff_basis`, `test_cross_align`).
 
 ### `models/`
 | Каталог | Что это |
