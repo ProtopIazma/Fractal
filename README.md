@@ -172,6 +172,14 @@ G (указатели) ─── безпотерянная фрактальна
 **Роли как DAG** (`src/role_dag.py`, MERU-идея «конусов»): `PhraseLayout.valency_distance` —
 широкая роль покрывает узкую (`arg ⊃ agent`), сиблинги несравнимы.
 
+**Взаимовычислимость (дифференции Δ).** Связанные слова взаимовычислимы через дифференции:
+`|ребёнок| = |родитель| + Σ |признак|` и обратно `|родитель| = |ребёнок| − Σ` (точно в `Z_q^D`).
+Диагностика — `src/diff_basis.py` (`reversibility_report`: доля разложимых рёбер, `own(v) = F(v)\F(parent)`).
+Условие действует **внутри языка** (EN, RU — идентично) и **между языками** (`кот = cat + male`,
+`кошка = cat + female`). Следствие этапа: сначала пересчитать/переобучить языковые сети до
+взаимовычислимости внутри, затем связать EN↔RU, затем **слиянием** собрать `unilan` (языковые
+модели остаются всегда — для перевода).
+
 **Глобальный вектор `G`.** Безпотерянная фрактальная грамматика с указателями (`src/global_vector.py`):
 `G` — растущий словарь форм; форма рекурсивна (`s`-слот / `p`-фраза / `R`-указатель); `encode`
 сжимает форму в программу указателей, `record` пополняет словарь, `decode` разворачивает,
@@ -306,7 +314,7 @@ ok = cf.vector("00007846") + cf.feature_vector("male") == cf.vector("09624168") 
 print("|person| + |male| == |male person| :", ok)
 ```
 
-Тесты: `pytest -q` → **295 passed, 1 skipped**.
+Тесты: `pytest -q` → **296 passed, 1 skipped**.
 
 > Windows-консоль (cp1251) не печатает `Γ`/кириллицу из отчётов скриптов → задан
 > `PYTHONUTF8=1` в `.env` (подхватывается VS Code и отладкой). В своём терминале:
@@ -385,11 +393,12 @@ print("|person| + |male| == |male person| :", ok)
 | `run_stage4_combine.py`/`run_stage4_recursive.py`/`run_stage4_invariants.py` | combine / рекурсия / инварианты |
 | `fetch_*.py` | Скачивание WordNet / RuWordNet / OMW / RU-OMW |
 
-### `tests/` — 45 файлов тестов
+### `tests/` — 47 файлов тестов
 Град-чеки, инварианты, capability, save/load, co-location, рост, WSD и векторный слой
 (`test_fractal_vector`, `test_fractal_features`, `test_phrase_vector`, `test_global_vector`,
 `test_multipos`, `test_vector_eval`, `test_fractal_memory`, `test_word_vectors`, `test_vector_scale`,
-`test_vector_model`, `test_hybrid_model`, `test_role_parser`, `test_cli_vector`, `test_role_dag`).
+`test_vector_model`, `test_hybrid_model`, `test_role_parser`, `test_cli_vector`, `test_role_dag`,
+`test_diff_basis`).
 
 ### `models/`
 | Каталог | Что это |
