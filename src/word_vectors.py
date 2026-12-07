@@ -106,6 +106,27 @@ class WordVectors:
 
     # ---- фабрики ----
 
+    def refresh(self) -> "WordVectors":
+        """Перечитать леммы из онтологии (после ``attach_multilingual``) → новые алиасы.
+
+        Признаки узлов (``_id_feats``) не меняются, поэтому размерность/порядок базиса те же:
+        алиас получает тот же вектор, что и узел (co-location).
+        """
+        if self.ontology is None:
+            return self
+        lemma_feats: dict = {}
+        self._senses = {}
+        for sid in self._ids:
+            feats = self._id_feats.get(sid, set())
+            for lem in self.ontology.labels.get(sid, ()):
+                w = str(lem).strip().lower()
+                if not w:
+                    continue
+                lemma_feats.setdefault(w, set()).update(feats)
+                self._senses.setdefault(w, []).append(sid)
+        self.concepts = ConceptFeatures(lemma_feats, mode=self.mode)
+        return self
+
     @classmethod
     def from_features(cls, feature_sets, mode: str = "onehot", word_types=None) -> "WordVectors":
         """Собрать БЕЗ онтологии (для ``load``): признаки слов (+опц. типы).

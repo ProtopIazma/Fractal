@@ -192,6 +192,7 @@ RU — N 29296 / V 7521 / A 12896.
 
 **Слова → векторы** (`src/word_vectors.py`): лемма → синсет(ы) → признаки+тип → `FractalVector`
 (полисемия — суперпозиция смыслов); `PhraseLayout`/`FractalMemory` работают с естественными словами.
+`attach_multilingual` (OMW/RU-OMW) — алиасы языков как **co-location**: «собака» = «dog» (тот же узел).
 **Тип — грубый фильтр полисемии**: `vector(word, type=...)` оставляет только смыслы нужного типа;
 `types(word)` / `senses_of_type(word, type)` — просмотр смыслов по типу.
 **Интеграция** (`src/hybrid_model.py`): `HybridModel` объединяет геометрию (`BerkovichModel`) и
@@ -289,6 +290,8 @@ fractal-ai vector-remember --model models\vector_en --tokens "dog chase cat" --l
 fractal-ai vector-recall   --model models\vector_en --tokens "dog chase cat"
 fractal-ai vector-build --lang ru --out models\vector_ru               # RU: adj после сущ., предлоги с/к/в
 fractal-ai vector-sentence --model models\vector_ru --lang ru --tokens "собака гнать кошка с птица"
+fractal-ai vector-build --lang en --words "cat,dog,bird" --verbs "see" --multilingual --out models\vector_ml
+fractal-ai vector-sentence --model models\vector_ml --tokens "собака see cat"   # aliases: собака = dog
 ```
 
 ```python
@@ -301,7 +304,7 @@ ok = cf.vector("00007846") + cf.feature_vector("male") == cf.vector("09624168") 
 print("|person| + |male| == |male person| :", ok)
 ```
 
-Тесты: `pytest -q` → **292 passed, 1 skipped**.
+Тесты: `pytest -q` → **293 passed, 1 skipped**.
 
 > Windows-консоль (cp1251) не печатает `Γ`/кириллицу из отчётов скриптов → задан
 > `PYTHONUTF8=1` в `.env` (подхватывается VS Code и отладкой). В своём терминале:

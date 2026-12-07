@@ -264,6 +264,8 @@ def cmd_vector_build(args) -> int:
     for i in ids:
         lex |= set(tokens(" ".join(onto.labels.get(i, ())) + " " + onto.glosses.get(i, "")))
     vm = VectorModel(onto, lex, ids=ids, max_features=(args.features or None))
+    if getattr(args, "multilingual", False):
+        vm.attach_multilingual(omw_zip=args.omw, ru_tab=args.ru_tab)
     os.makedirs(args.out, exist_ok=True)
     sha = vm.save(os.path.join(args.out, "vector.json"))
     print(json.dumps({"out": args.out, "info": vm.info(), "sha256": sha}, ensure_ascii=False))
@@ -363,6 +365,10 @@ def build_parser() -> argparse.ArgumentParser:
     vb.add_argument("--verbs", default=None)
     vb.add_argument("--adjs", default=None)
     vb.add_argument("--features", type=int, default=0, help="top-K признаков (0 = все)")
+    vb.add_argument("--multilingual", action="store_true",
+                    help="привязать OMW/RU-OMW леммы (co-location; «кошка» = «cat»)")
+    vb.add_argument("--omw", default=os.path.join("data", "omw-1.4.zip"))
+    vb.add_argument("--ru-tab", default=os.path.join("data", "omw-ru.tab"))
     vb.add_argument("--out", required=True)
     vb.set_defaults(func=cmd_vector_build)
 

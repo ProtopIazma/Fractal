@@ -125,6 +125,39 @@ class VectorModel:
                      ids: Optional[Iterable[str]] = None, mode: str = "onehot") -> "VectorModel":
         return cls(load_wordnet_multipos(path), lexicon, ids=ids, mode=mode)
 
+    def attach_multilingual(self, omw_zip: Optional[str] = None, ru_tab: Optional[str] = None,
+                            langs=("ita", "fra", "nld", "pol")) -> int:
+        """Привязать OMW/RU-OMW леммы к узлам дерева (co-location) и обновить словарь слов.
+
+        Учитывает namespaced id (``n:00015388`` → offset ``00015388``). После вызова
+        ``word_vector("кошка")`` совпадает с ``word_vector("cat")`` (тот же узел).
+        """
+        from src.omw import parse_omw_lemmas, parse_tab_file
+        if self.ontology is None:
+            return 0
+        by_offset: dict = {}
+        if omw_zip and os.path.exists(omw_zip):
+            for code in langs:
+                for sid, lems in parse_omw_lemmas(omw_zip, code).items():
+                    by_offset.setdefault(sid.rsplit("-", 1)[0], []).extend(lems)
+        if ru_tab and os.path.exists(ru_tab):
+            for sid, lems in parse_tab_file(ru_tab, "rus", pos="n").items():
+                by_offset.setdefault(sid.rsplit("-", 1)[0], []).extend(lems)
+        touched = 0
+        for nid in list(self.ontology.labels):
+            off = nid.rsplit(":", 1)[-1]                       # "n:00015388" -> "00015388"
+            extra = by_offset.get(off)
+            if not extra:
+                continue
+            cur = list(self.ontology.labels[nid])
+            known = set(cur)
+            added = [w for w in sorted(set(extra)) if w not in known]
+            if added:
+                self.ontology.labels[nid] = tuple(cur + added)
+                touched += 1
+        self.wv.refresh()
+        return touched
+
     @classmethod
     def from_ruwordnet(cls, db_path: str, lexicon: Iterable[str],
                        ids: Optional[Iterable[str]] = None, mode: str = "onehot") -> "VectorModel":

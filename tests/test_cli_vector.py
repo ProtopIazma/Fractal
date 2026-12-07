@@ -5,6 +5,7 @@
 # ==============================================================================
 """Smoke-тесты CLI векторного слоя (``fractal-ai vector-*``)."""
 
+import json
 import os
 
 import pytest
@@ -12,6 +13,8 @@ import pytest
 from src.cli import build_parser, main
 
 _WN_VERB = os.path.join("data", "wordnet", "data.verb")
+_OMW = os.path.join("data", "omw-1.4.zip")
+_RU_TAB = os.path.join("data", "omw-ru.tab")
 
 
 def test_cli_vector_commands_registered():
@@ -41,3 +44,16 @@ def test_cli_vector_smoke(tmp_path, capsys):
 
     assert main(["vector-sentence", "--model", d, "--tokens", "dog see cat with bird", "--cues", "en"]) == 0
     assert '"instrument"' in capsys.readouterr().out             # доп. роль из предлога
+
+
+@pytest.mark.skipif(not (os.path.exists(_OMW) or os.path.exists(_RU_TAB)),
+                    reason="нет OMW/RU-OMW (мультиязычные алиасы)")
+def test_cli_vector_multilingual(tmp_path, capsys):
+    """--multilingual добавляет алиасы (число слов растёт; co-location работает)."""
+    d1, d2 = str(tmp_path / "plain"), str(tmp_path / "ml")
+    base = ["vector-build", "--lang", "en", "--words", "cat,dog,bird", "--verbs", "see"]
+    assert main(base + ["--out", d1]) == 0
+    w1 = json.loads(capsys.readouterr().out)["info"]["words"]
+    assert main(base + ["--multilingual", "--out", d2]) == 0
+    w2 = json.loads(capsys.readouterr().out)["info"]["words"]
+    assert w2 > w1                                              # алиасы привязались
