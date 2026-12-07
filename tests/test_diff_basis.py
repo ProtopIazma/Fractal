@@ -5,7 +5,8 @@
 # ==============================================================================
 """Тесты ``diff_basis``: разложение ребра на дифференции и обратимость."""
 
-from src.diff_basis import edge_delta, reversibility_report
+from src.diff_basis import (decompose_report, edge_delta, own_features,
+                            reversibility_report)
 from src.fractal_features import ConceptFeatures, concept_feature_sets
 from src.ontology_io import Ontology
 
@@ -25,13 +26,22 @@ def _cf():
 
 def test_edge_delta_and_reversibility():
     cf = _cf()
-    # v = u + Δ, и Δ = Σ own(child)
     for parent, child in (("person", "male person"), ("male person", "man"), ("male person", "boy")):
         d = edge_delta(cf, parent, child)
         assert cf.vector(parent) + d == cf.vector(child)      # обратимо: v = u + Δ
         assert cf.vector(child) - d == cf.vector(parent)      # u = v − Δ
-        own = [w for w in cf.features(child) if w not in set(cf.features(parent))]
-        assert cf.basis.vector(own) == d                      # Δ собран из дифференций
+        assert cf.basis.vector(own_features(cf, parent, child)) == d  # Δ из дифференций
     r = reversibility_report(cf, [("person", "male person"), ("person", "adult"),
                                   ("male person", "man"), ("male person", "boy")])
     assert r["edges"] == 4 and r["exact_frac"] == 1.0
+
+
+def test_decompose_report():
+    cf = _cf()
+    edges = [("person", "male person"), ("person", "adult"),
+             ("male person", "man"), ("male person", "boy")]
+    r = decompose_report(cf, edges)
+    assert r["edges"] == 4 and r["exact_frac"] == 1.0
+    assert r["delta_basis"] == 2                  # {adult, child} (male приходит из глосса-сиблинга)
+    assert 0.0 < r["inherit_mean"] <= 1.0
+    assert own_features(cf, "male person", "man") == ["adult"]

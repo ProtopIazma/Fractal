@@ -25,7 +25,7 @@ import numpy as np
 
 from src.fractal_vector import FractalVector
 
-__all__ = ["edge_delta", "reversibility_report"]
+__all__ = ["edge_delta", "reversibility_report", "own_features", "decompose_report"]
 
 
 def edge_delta(cf, parent: str, child: str) -> FractalVector:
@@ -57,3 +57,32 @@ def reversibility_report(cf, edges) -> dict:
             "exact_frac": (ok_exact / total) if total else float("nan"),
             "own_mean": float(np.mean(sizes)) if sizes else float("nan"),
             "own_max": int(max(sizes)) if sizes else 0}
+
+
+def own_features(cf, parent: str, child: str) -> List[str]:
+    """Собственные дифференции ребра: ``F(child) \\ F(parent)`` (D1/(C): «что глосс добавил»)."""
+    return sorted(w for w in cf.features(child) if w not in set(cf.features(parent)))
+
+
+def decompose_report(cf, edges) -> dict:
+    """D1: разложение узлов на дифференции (C): доля «чистого наследования» и базис Δ.
+
+    Для каждого ребра ``u→v``: ``own = F(v) \\ F(u)``; проверяем ``v == u + Σ own`` и
+    считаем долю признаков ребёнка, «объяснённых» родителем (``|F(v) ∩ F(u)| / |F(v)|``).
+    Возвращает размер базиса Δ (число РАЗЛИЧНЫХ дифференций-генераторов) и метрики.
+    """
+    edges = list(edges)
+    gens: set = set()
+    inherit: List[float] = []
+    exact = 0
+    for parent, child in edges:
+        fp, fc = set(cf.features(parent)), set(cf.features(child))
+        own = fc - fp
+        gens |= own
+        inherit.append(len(fp & fc) / len(fc) if fc else 1.0)
+        if cf.vector(parent) + cf.basis.vector(sorted(own)) == cf.vector(child):
+            exact += 1
+    n = len(edges)
+    return {"edges": n, "delta_basis": len(gens),
+            "exact_frac": (exact / n) if n else float("nan"),
+            "inherit_mean": float(np.mean(inherit)) if inherit else float("nan")}
