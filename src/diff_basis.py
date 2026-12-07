@@ -19,13 +19,17 @@
 """
 from __future__ import annotations
 
-from typing import Dict, List, Tuple
+from typing import Dict, Iterable, List, Tuple
 
 import numpy as np
 
 from src.fractal_vector import FractalVector
 
-__all__ = ["edge_delta", "reversibility_report", "own_features", "decompose_report"]
+__all__ = ["edge_delta", "reversibility_report", "own_features", "decompose_report",
+           "build_diff_index", "cluster_diffs", "merged_report"]
+
+__all__ = ["edge_delta", "reversibility_report", "own_features", "decompose_report",
+           "build_diff_index", "cluster_diffs", "merged_report"]
 
 
 def edge_delta(cf, parent: str, child: str) -> FractalVector:
@@ -86,3 +90,88 @@ def decompose_report(cf, edges) -> dict:
     return {"edges": n, "delta_basis": len(gens),
             "exact_frac": (exact / n) if n else float("nan"),
             "inherit_mean": float(np.mean(inherit)) if inherit else float("nan")}
+
+
+def build_diff_index(feature_sets) -> Tuple[Dict[str, int], np.ndarray]:
+    """Корпус дифференций: ``{признак -> столбец}`` и матрица ``X`` (n_рёбер × n_признак).
+
+    ``X[e, w] = 1``, если признак ``w`` входит в дифференцию ребра ``e`` (т.е. ``own``).
+    Строка ``e`` — «что добавил глосс» на этом ребре.
+    """
+    feats = sorted({w for fs in feature_sets.values() for w in fs})
+    idx = {w: k for k, w in enumerate(feats)}
+    rows = list(feature_sets.values())          # список own-наборов рёбер
+    X = np.zeros((len(rows), len(feats)), dtype=np.int8)
+    for e, own in enumerate(rows):
+        for w in own:
+            X[e, idx[w]] = 1
+    return idx, X
+
+
+def cluster_diffs(X: np.ndarray, vocab: List[str], threshold: float = 0.5) -> Dict[str, str]:
+    """D2: слить признаки с корреляцией ``Jaccard ≥ threshold`` в ОДИН генератор.
+
+    Возвращает ``{признак -> имя_генератора}`` (синонимичные дифференции одного смысла →
+    один генератор). Имя — лексикографически минимальный член группы (детерминировано).
+    Для скорости группы ищутся по «характерным рёбрам»: два признака, встречающиеся ровно на
+    одном и том же множестве рёбер (попарное равенство), объединяются напрямую по хэшу.
+    """
+    n = X.shape[1]
+    if n == 0:
+        return {}
+    keys: Dict[bytes, List[str]] = {}
+    for k in range(n):
+        keys.setdefault(X[:, k].tobytes(), []).append(vocab[k])   # одинаковые профили -> одна группа
+    inv = {w: min(g) for g in keys.values() for w in g}
+    # дополнительно: высокая (но не строгая) корреляция — через блочное пересечение по min_df
+    inter = X.T.astype(np.int32) @ X.astype(np.int32)
+    s = X.sum(axis=0).astype(np.int32)
+    union = s[:, None] + s[None, :] - inter
+    with np.errstate(divide="ignore", invalid="ignore"):
+        jacc = np.where(union > 0, inter / union, 0.0)
+    np.fill_diagonal(jacc, 0.0)
+    pairs = np.argwhere(np.triu(jacc, k=1) >= threshold)
+    parent = {w: w for w in vocab}
+
+    def find(w):
+        while parent[w] != w:
+            parent[w] = parent[parent[w]]
+            w = parent[w]
+        return w
+
+    for a, b in pairs.tolist():
+        ra, rb = find(inv.get(vocab[a], vocab[a])), find(inv.get(vocab[b], vocab[b]))
+        if ra != rb:
+            parent[ra] = rb
+    # имя генератора = лексикографический минимум его группы
+    members: Dict[str, List[str]] = {}
+    for w in vocab:
+        members.setdefault(find(w), []).append(w)
+    name = {root: min(g) for root, g in members.items()}
+    return {w: name[find(w)] for w in vocab}
+
+
+def merged_report(cf, edges, threshold: float = 0.5) -> dict:
+    """D2: разложение на ОБЪЕДИНЁННЫЕ генераторы; проверить разложимость после слияния.
+
+    Генератор группы = объединение всех её признаков; для ребра ``v = u + Σ(генераторы own)``.
+    """
+    edges = list(edges)
+    own_sets = {e: set(own_features(cf, p, c)) for e, (p, c) in enumerate(edges)}
+    _, X = build_diff_index(own_sets)
+    vocab = sorted({w for s in own_sets.values() for w in s})
+    mapping = cluster_diffs(X, vocab, threshold)               # слово -> генератор
+    gens = sorted(set(mapping.values()))
+    # генератор -> набор его признаков (объединение)
+    g_feats: Dict[str, set] = {}
+    for w, g in mapping.items():
+        g_feats.setdefault(g, set()).add(w)
+    exact = 0
+    for e, (parent, child) in enumerate(edges):
+        gs = {mapping[w] for w in own_sets[e]}
+        delta = cf.basis.vector([w for g in gs for w in g_feats[g]])
+        if cf.vector(parent) + delta == cf.vector(child):
+            exact += 1
+    n = len(edges)
+    return {"edges": n, "delta_orig": len(vocab), "delta_merged": len(gens),
+            "exact_frac": (exact / n) if n else float("nan")}

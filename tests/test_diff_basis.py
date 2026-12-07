@@ -5,8 +5,8 @@
 # ==============================================================================
 """Тесты ``diff_basis``: разложение ребра на дифференции и обратимость."""
 
-from src.diff_basis import (decompose_report, edge_delta, own_features,
-                            reversibility_report)
+from src.diff_basis import (decompose_report, edge_delta, merged_report,
+                            own_features, reversibility_report)
 from src.fractal_features import ConceptFeatures, concept_feature_sets
 from src.ontology_io import Ontology
 
@@ -45,3 +45,13 @@ def test_decompose_report():
     assert r["delta_basis"] == 2                  # {adult, child} (male приходит из глосса-сиблинга)
     assert 0.0 < r["inherit_mean"] <= 1.0
     assert own_features(cf, "male person", "man") == ["adult"]
+
+
+def test_merge_clusters_synonyms():
+    """D2: коррелированные дифференции (синонимы) сливаются в один генератор."""
+    cf = _cf()
+    edges = [("person", "male person"), ("person", "adult"),
+             ("male person", "man"), ("male person", "boy")]
+    r = merged_report(cf, edges, threshold=0.5)
+    assert r["edges"] == 4 and r["exact_frac"] == 1.0
+    assert r["delta_merged"] <= r["delta_orig"]                # слияние не увеличивает базис
