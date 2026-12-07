@@ -281,6 +281,16 @@ run_gui_worker.bat     # только окно воркера
 python scripts\run_inductive.py --limit 1000 --epochs 200 --semantic glove    # cat-acc 0.030 vs 0.018 (char)
 ```
 
+```powershell
+# ВЕКТОРНЫЙ СЛОЙ (CLI): слова -> роли по частям речи -> вектор/память (см. §7)
+fractal-ai vector-build --lang en --out models\vector_en               # словарь+признаки -> модель
+fractal-ai vector-sentence --model models\vector_en --tokens "dog chase cat with bird" --cues en
+fractal-ai vector-remember --model models\vector_en --tokens "dog chase cat" --label base
+fractal-ai vector-recall   --model models\vector_en --tokens "dog chase cat"
+fractal-ai vector-build --lang ru --out models\vector_ru               # RU: adj после сущ., предлоги с/к/в
+fractal-ai vector-sentence --model models\vector_ru --lang ru --tokens "собака гнать кошка с птица"
+```
+
 ```python
 # векторный слой (Python API): |человек| + |мужской_пол| = |мужчина|
 from src.ontology_io import load_wordnet

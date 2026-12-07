@@ -202,6 +202,106 @@ def cmd_place(args) -> int:
     return 0
 
 
+def _vec_word_lists(lang: str):
+    if lang == "ru":
+        return ("собака,кошка,человек,женщина,птица", "гнать,видеть,есть", "большой")
+    return ("dog,cat,man,woman,bird,food", "chase,see,eat", "big")
+
+
+def _vec_multipos(lang: str):
+    from src.multipos import load_ruwordnet_multipos, load_wordnet_multipos
+    if lang == "ru":
+        return load_ruwordnet_multipos(os.path.join("data", "ruwordnet", "ruwordnet.db"))
+    return load_wordnet_multipos(os.path.join("data", "wordnet"))
+
+
+def _vec_find(onto, kind, lemma, lang):
+    lemma = lemma.lower()
+    pref = {"n": "N", "v": "V", "a": "A"} if lang == "ru" else {"n": "n", "v": "v", "a": "a"}
+    for nid in onto.node_ids:
+        ok = nid.endswith("-" + pref[kind]) if lang == "ru" else nid.startswith(pref[kind] + ":")
+        if ok and lemma in [str(l).lower() for l in onto.labels.get(nid, ())]:
+            return nid
+    return None
+
+
+def _vec_adj_pos(args) -> str:
+    return getattr(args, "adj_pos", None) or ("post" if getattr(args, "lang", "en") == "ru" else "pre")
+
+
+def _vec_cues(args):
+    from src.role_parser import EN_CUES, RU_CUES
+    kind = getattr(args, "cues", None) or getattr(args, "lang", "en")
+    if kind == "none":
+        return None
+    return RU_CUES if kind == "ru" else EN_CUES
+
+
+def _vec_load(args):
+    from src.vector_model import VectorModel
+    return VectorModel.load(os.path.join(args.model, "vector.json"))
+
+
+def cmd_vector_build(args) -> int:
+    """[МАСТЕР] Собрать векторную модель из слов (сущ./глаг./прил.) и сохранить."""
+    from src.semantic_vectors import tokens
+    from src.vector_model import VectorModel
+
+    wd, vd, ad = _vec_word_lists(args.lang)
+    words = [w.strip() for w in (args.words or wd).split(",") if w.strip()]
+    verbs = [w.strip() for w in (args.verbs or vd).split(",") if w.strip()]
+    adjs = [w.strip() for w in (args.adjs or ad).split(",") if w.strip()]
+    onto = _vec_multipos(args.lang)
+    ids = [_vec_find(onto, kind, w, args.lang)
+           for kind, ws in (("n", words), ("v", verbs), ("a", adjs)) for w in ws]
+    ids = [i for i in ids if i]
+    for i in list(ids):
+        for p in onto.parents.get(i, ()):
+            if not p.startswith("__"):
+                ids.append(p)
+    ids = sorted(set(ids))
+    lex = set()
+    for i in ids:
+        lex |= set(tokens(" ".join(onto.labels.get(i, ())) + " " + onto.glosses.get(i, "")))
+    vm = VectorModel(onto, lex, ids=ids, max_features=(args.features or None))
+    os.makedirs(args.out, exist_ok=True)
+    sha = vm.save(os.path.join(args.out, "vector.json"))
+    print(json.dumps({"out": args.out, "info": vm.info(), "sha256": sha}, ensure_ascii=False))
+    return 0
+
+
+def cmd_vector_sentence(args) -> int:
+    from src.role_parser import assign_roles
+    vm = _vec_load(args)
+    toks = args.tokens.split()
+    slots = assign_roles(toks, vm.wv, adj_pos=_vec_adj_pos(args), cues=_vec_cues(args))
+    vec = vm.sentence(slots)
+    print(json.dumps({"tokens": toks, "roles": slots, "support": len(vec.support()),
+                      "dim": int(vec.dim)}, ensure_ascii=False, indent=2))
+    return 0
+
+
+def cmd_vector_remember(args) -> int:
+    from src.role_parser import assign_roles
+    vm = _vec_load(args)
+    slots = assign_roles(args.tokens.split(), vm.wv, adj_pos=_vec_adj_pos(args), cues=_vec_cues(args))
+    vm.remember(slots, args.label)
+    sha = vm.save(os.path.join(args.model, "vector.json"))
+    print(json.dumps({"remembered": args.label, "roles": slots, "n_phrases": len(vm.memory),
+                      "sha256": sha}, ensure_ascii=False))
+    return 0
+
+
+def cmd_vector_recall(args) -> int:
+    from src.role_parser import assign_roles
+    vm = _vec_load(args)
+    slots = assign_roles(args.tokens.split(), vm.wv, adj_pos=_vec_adj_pos(args), cues=_vec_cues(args))
+    res = vm.recall(slots, k=int(args.k))
+    print(json.dumps({"tokens": args.tokens.split(), "roles": slots, "recall": res},
+                     ensure_ascii=False, indent=2))
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Парсер подкоманд: split / train-part / merge / info / classify / place."""
     ap = argparse.ArgumentParser(
@@ -256,6 +356,30 @@ def build_parser() -> argparse.ArgumentParser:
     pl.add_argument("--wsd", action="store_true")
     pl.add_argument("--strict", action="store_true")
     pl.set_defaults(func=cmd_place)
+
+    vb = sub.add_parser("vector-build", help="[МАСТЕР] собрать векторную модель из слов (нужны data/)")
+    vb.add_argument("--lang", default="en", choices=["en", "ru"])
+    vb.add_argument("--words", default=None, help="сущ. через запятую (по умолчанию — демо-набор)")
+    vb.add_argument("--verbs", default=None)
+    vb.add_argument("--adjs", default=None)
+    vb.add_argument("--features", type=int, default=0, help="top-K признаков (0 = все)")
+    vb.add_argument("--out", required=True)
+    vb.set_defaults(func=cmd_vector_build)
+
+    for name, fn, extra in (("vector-sentence", cmd_vector_sentence, None),
+                            ("vector-remember", cmd_vector_remember, "label"),
+                            ("vector-recall", cmd_vector_recall, "k")):
+        vp = sub.add_parser(name, help="токены -> роли по частям речи -> вектор/память")
+        vp.add_argument("--model", required=True, help="каталог векторной модели (vector-build)")
+        vp.add_argument("--tokens", required=True, help='слова через пробел, напр. "dog chase cat"')
+        vp.add_argument("--lang", default="en", choices=["en", "ru"])
+        vp.add_argument("--adj-pos", default=None, choices=["pre", "post"])
+        vp.add_argument("--cues", default=None, choices=["none", "en", "ru"])
+        if extra == "label":
+            vp.add_argument("--label", default=None)
+        if extra == "k":
+            vp.add_argument("--k", type=int, default=1)
+        vp.set_defaults(func=fn)
     return ap
 
 
