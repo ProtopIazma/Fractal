@@ -6,7 +6,7 @@
 """Тесты ``diff_basis``: разложение ребра на дифференции и обратимость."""
 
 from src.diff_basis import (decompose_report, edge_delta, merged_report,
-                            own_features, reversibility_report)
+                            own_features, reversibility_report, verify_language)
 from src.fractal_features import ConceptFeatures, concept_feature_sets
 from src.ontology_io import Ontology
 
@@ -47,7 +47,14 @@ def test_decompose_report():
     assert own_features(cf, "male person", "man") == ["adult"]
 
 
-def test_merge_clusters_synonyms():
+def test_verify_language():
+    cf = _cf()
+    edges = [("person", "male person"), ("person", "adult"),
+             ("male person", "man"), ("male person", "boy")]
+    r = verify_language(cf, edges, threshold=1.0)
+    assert r["edges"] == 4
+    assert r["exact_frac_before"] == 1.0 and r["exact_frac_after"] == 1.0   # и до, и после сжатия
+    assert r["delta_merged"] <= r["delta_orig"]
     """D2: коррелированные дифференции (синонимы) сливаются в один генератор."""
     cf = _cf()
     edges = [("person", "male person"), ("person", "adult"),

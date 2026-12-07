@@ -26,10 +26,8 @@ import numpy as np
 from src.fractal_vector import FractalVector
 
 __all__ = ["edge_delta", "reversibility_report", "own_features", "decompose_report",
-           "build_diff_index", "cluster_diffs", "merged_report"]
-
-__all__ = ["edge_delta", "reversibility_report", "own_features", "decompose_report",
-           "build_diff_index", "cluster_diffs", "merged_report"]
+           "build_diff_index", "cluster_diffs", "merged_report",
+           "verify_language", "verify_languages"]
 
 
 def edge_delta(cf, parent: str, child: str) -> FractalVector:
@@ -151,7 +149,96 @@ def cluster_diffs(X: np.ndarray, vocab: List[str], threshold: float = 0.5) -> Di
     return {w: name[find(w)] for w in vocab}
 
 
-def merged_report(cf, edges, threshold: float = 0.5) -> dict:
+def merged_report(cf, edges, threshold: float = 1.0) -> dict:
+    """D2: разложение на ОБЪЕДИНЁННЫЕ генераторы; проверить разложимость после слияния."""
+    edges = list(edges)
+    own_sets = {e: set(own_features(cf, p, c)) for e, (p, c) in enumerate(edges)}
+    _, X = build_diff_index(own_sets)
+    vocab = sorted({w for s in own_sets.values() for w in s})
+    mapping = cluster_diffs(X, vocab, threshold) if vocab else {}
+    g_feats: Dict[str, set] = {}
+    for w, g in mapping.items():
+        g_feats.setdefault(g, set()).add(w)
+    exact = 0
+    for e, (parent, child) in enumerate(edges):
+        gs = {mapping[w] for w in own_sets[e]}
+        delta = cf.basis.vector([w for g in gs for w in g_feats[g]])
+        if cf.vector(parent) + delta == cf.vector(child):
+            exact += 1
+    n = len(edges)
+    return {"edges": n, "delta_orig": len(vocab), "delta_merged": len(g_feats),
+            "exact_frac": (exact / n) if n else float("nan")}
+
+
+def verify_language(cf, edges, threshold: float = 1.0) -> dict:
+    """D3: верификация взаимовычислимости ВНУТРИ языка на сжатом базисе Δ.
+
+    Идентично для любого языка (EN, RU, …). Возвращает разложение (D1) + сжатие (D2) +
+    проверку ``v = u + Σ(merged Δ)`` (``exact_frac_after``).
+    """
+    edges = list(edges)
+    own_sets = {e: set(own_features(cf, p, c)) for e, (p, c) in enumerate(edges)}
+    _, X = build_diff_index(own_sets)
+    vocab = sorted({w for s in own_sets.values() for w in s})
+    mapping = cluster_diffs(X, vocab, threshold) if vocab else {}
+    g_feats: Dict[str, set] = {}
+    for w, g in mapping.items():
+        g_feats.setdefault(g, set()).add(w)
+
+    before = after = 0
+    inherit: List[float] = []
+    for e, (parent, child) in enumerate(edges):
+        fp, fc = set(cf.features(parent)), set(cf.features(child))
+        inherit.append(len(fp & fc) / len(fc) if fc else 1.0)
+        own = own_sets[e]
+        if cf.vector(parent) + cf.basis.vector(sorted(own)) == cf.vector(child):
+            before += 1
+        gs = {mapping[w] for w in own}
+        delta = cf.basis.vector([w for g in gs for w in g_feats[g]])
+        if cf.vector(parent) + delta == cf.vector(child):
+            after += 1
+    n = len(edges)
+    return {"edges": n,
+            "exact_frac_before": (before / n) if n else float("nan"),
+            "delta_orig": len(vocab), "delta_merged": len(g_feats),
+            "compress": (len(g_feats) / len(vocab)) if vocab else float("nan"),
+            "exact_frac_after": (after / n) if n else float("nan"),
+            "inherit_mean": float(np.mean(inherit)) if inherit else float("nan")}
+
+
+def verify_languages(langs, limit: int = 1500, seed: int = 0, threshold: float = 1.0) -> dict:
+    """D3: единый прогон верификации для нескольких языков (EN/RU/…).
+
+    ``langs`` — итерируемое ``(name, ontology, is_ru)``. Выбирается подвыборка синсетов
+    (+родители), признаки из глоссов/лемм, затем ``verify_language`` на рёбрах внутри выборки.
+    """
+    from src.fractal_features import ConceptFeatures, concept_feature_sets
+    from src.multipos import node_type
+    from src.semantic_vectors import tokens
+    out: dict = {}
+    for name, onto, is_ru in langs:
+        alln = [n for n in onto.node_ids if not n.startswith("__")]
+        rng = np.random.default_rng(seed)
+        pick = rng.choice(len(alln), size=min(limit, len(alln)), replace=False)
+        ids = set()
+        for i in pick:
+            n = alln[int(i)]
+            ids.add(n)
+            for p in onto.parents.get(n, ()):
+                if not p.startswith("__"):
+                    ids.add(p)
+        ids = sorted(ids)
+        s = set(ids)
+        lex = set()
+        for i in ids:
+            lex |= set(tokens(" ".join(onto.labels.get(i, ())) + " " + onto.glosses.get(i, "")))
+        fs = dict(concept_feature_sets(onto, ids, lex))
+        fs = {i: set(fs.get(i, ())) | {f"type:{node_type(onto, i)}"} for i in ids}
+        cf = ConceptFeatures(fs)
+        edges = [(p, c) for c in ids for p in onto.parents.get(c, ()) if p in s and p != c]
+        out[name] = verify_language(cf, edges, threshold)
+    return out
+
     """D2: разложение на ОБЪЕДИНЁННЫЕ генераторы; проверить разложимость после слияния.
 
     Генератор группы = объединение всех её признаков; для ребра ``v = u + Σ(генераторы own)``.
