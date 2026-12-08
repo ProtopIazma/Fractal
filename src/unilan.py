@@ -222,6 +222,23 @@ class UniLan:
             out.update(self.forms_of(c, dst))
         return sorted(out)
 
+    def roundtrip(self, word: str, src: str = "en", dst: str = "ru", rounds: int = 1) -> List[str]:
+        """Многократный перевод туда-сюда: ``src``↔``dst`` ``rounds`` раз (множество слов в ``src``).
+
+        Каждый шаг — объединение переводов текущего набора; набор **монотонно не убывает** (union),
+        поэтому дрейф ограничен: процесс сходится к компоненте связности графа слово↔концепт (конечной).
+        """
+        cur = {str(word).lower()}
+        for i in range(int(rounds)):
+            a, b = (src, dst) if i % 2 == 0 else (dst, src)
+            nxt: set = set()
+            for w in cur:
+                nxt.update(self.translate(w, a, b))
+            cur = nxt
+            if not cur:
+                break
+        return sorted(cur)
+
     def encode(self, slots: Dict[str, str]):
         """Фраза из КОНЦЕПТОВ (роли -> concept_key) -> вектор (одна для всех языков)."""
         return self.layout.encode(slots)

@@ -69,3 +69,26 @@ def test_unilan_concepts_translator_and_g(tmp_path):
     # G над концептами: фраза из концептов кодируется
     v = ul.encode({"agent": "n:00001740"})
     assert v is not None and not v.is_zero()
+
+
+def test_unilan_roundtrip_converges_and_keeps_original(tmp_path):
+    """Многократный перевод туда-сюда: сходится (фикс-точка), исходное слово сохраняется."""
+    from src.unilan import build_unilan_concepts
+    en = Ontology(name="en", node_ids=("n:00001740",),
+                  labels={"n:00001740": ("run", "running")}, parents={"n:00001740": ()},
+                  glosses={"n:00001740": "run"})
+    ru = Ontology(name="ru", node_ids=("1-N",),
+                  labels={"1-N": ("бежать", "бегать")}, parents={"1-N": ()},
+                  glosses={"1-N": "бежать"})
+    tab = tmp_path / "omw-ru.tab"
+    tab.write_text("00001740-n" + chr(9) + "rus:lemma" + chr(9) + "бежать" + chr(10)
+                   + "00001740-n" + chr(9) + "rus:lemma" + chr(9) + "бегать" + chr(10),
+                   encoding="utf-8")
+    ul, _ = build_unilan_concepts(en, ru, str(tab), ["n:00001740"], ["1-N"], pos=None)
+    assert ul.forms_of("n:00001740", "en") == ["run", "running"]
+    assert ul.forms_of("n:00001740", "ru") == ["бегать", "бежать"]
+    # раунд 1: бежать -> en-формы; раунд 2: -> ru-формы (кластер синонимов)
+    assert ul.roundtrip("бежать", "ru", "en", rounds=2) == ["бегать", "бежать"]
+    # дальше — устойчиво (фикс-точка): 2 и 6 раундов совпадают, исходное слово сохранено
+    assert ul.roundtrip("бежать", "ru", "en", rounds=2) == ul.roundtrip("бежать", "ru", "en", rounds=6)
+    assert "бежать" in ul.roundtrip("бежать", "ru", "en", rounds=6)
