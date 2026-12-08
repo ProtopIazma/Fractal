@@ -206,6 +206,21 @@ RU-дифференций привязываются к EN **по смыслу**
 взаимовычислимости внутри, затем связать EN↔RU, затем **слиянием** собрать `unilan` (языковые
 модели остаются всегда — для перевода).
 
+**D5 (якоря EN↔RU + обратимая композиция, `src/cross_align.py`).** Якорь = **общий ILI-offset**
+(EN-узел и RU-узел одного смысла): EN-offset берётся из id синсета (`n:00001740`), RU — по лемме
+через `omw-ru.tab`. Дифференции обеих сторон отображаются в **общий базис генераторов**
+(`ili:<offset>` для слов с ILI-offset, `<lang>:<слово>` — языколокальные); тогда перенос языка —
+**одна точная обратимая операция** `v_en = v_ru − Δ_ru_en + Δ_en_ru` в `Z_q^D`
+(`compose_en_from_ru`; алгебра точна **всегда** — `frac_exact = 1.00`). Прогон
+`scripts\run_diff_report.py` (WordNet EN + RuWordNet RU, `--limit 1200`, seed 0): **49 якорей**;
+покрытие дифференций мостом `cov_en = 0.62`, `cov_ru = 0.18`; **безпотерянных якорей**
+(оба языка добавляют одну и ту же дифференцию, `gens_en == gens_ru`) **0.45**. Общий смысл виден
+как общий генератор: offset `00015388` (`animal`/`животное`) присутствует как `ili:00015388` в
+**обоих** языках (а языколокальные `en:*`/`ru:*` создают расхождение — оно и захватывается в `Δ`).
+Ограничение — покрытие ILI-моста (гранулярность RuWordNet↔Wikt), а не алгебра: вне якорей связь
+EN↔RU не определена. Апробация D1–D5 (разложение, сжатие, якоря, композиция) — в одном прогоне
+`scripts\run_diff_report.py` → `results/vector/diff_report.txt`.
+
 **Глобальный вектор `G`.** Безпотерянная фрактальная грамматика с указателями (`src/global_vector.py`):
 `G` — растущий словарь форм; форма рекурсивна (`s`-слот / `p`-фраза / `R`-указатель); `encode`
 сжимает форму в программу указателей, `record` пополняет словарь, `decode` разворачивает,
@@ -328,6 +343,8 @@ fractal-ai vector-build --lang ru --out models\vector_ru               # RU: adj
 fractal-ai vector-sentence --model models\vector_ru --lang ru --tokens "собака гнать кошка с птица"
 fractal-ai vector-build --lang en --words "cat,dog,bird" --verbs "see" --multilingual --out models\vector_ml
 fractal-ai vector-sentence --model models\vector_ml --tokens "собака see cat"   # aliases: собака = dog
+
+python scripts\run_diff_report.py --limit 1200 --out results\vector   # D1–D5: базис дифференций EN↔RU
 ```
 
 ```python
@@ -340,7 +357,7 @@ ok = cf.vector("00007846") + cf.feature_vector("male") == cf.vector("09624168") 
 print("|person| + |male| == |male person| :", ok)
 ```
 
-Тесты: `pytest -q` → **300 passed, 1 skipped**.
+Тесты: `pytest -q` → **302 passed, 1 skipped**.
 
 > Windows-консоль (cp1251) не печатает `Γ`/кириллицу из отчётов скриптов → задан
 > `PYTHONUTF8=1` в `.env` (подхватывается VS Code и отладкой). В своём терминале:
@@ -389,8 +406,8 @@ print("|person| + |male| == |male person| :", ok)
 | `hybrid_model.py` | **Адаптер `HybridModel`**: геометрия (`BerkovichModel`) + алгебра (`VectorModel`) в одном доступе (`classify`/`vector`/`sentence`/`remember`/`explain`) |
 | `role_parser.py` | **Роли по частям речи**: токены → `{pred, agent, patient, …}` (SVO, type-driven) |
 | `role_dag.py` | **Ролевой DAG**: частичный порядок ролей, `role_set_distance` (валентность) |
-| `diff_basis.py` | **Базис дифференций Δ**: взаимовычислимость `v=u+Δ`/`v−Δ=u`; `reversibility_report`; `cluster_diffs` (D2 сжатие) |
-| `cross_align.py` | **D4/D4b**: согласование дифференций EN↔RU (по лемме; **ILI-провайдер** `ru_offset_map`/`align_by_ili` по EN-offset) |
+| `diff_basis.py` | **Базис дифференций Δ**: взаимовычислимость `v=u+Δ`/`v−Δ=u`; `reversibility_report`; `cluster_diffs` (D2 сжатие — быстрый co-occurrence); `language_frame` (каркас выборки+признаки) |
+| `cross_align.py` | **D4/D4b/D5**: согласование дифференций EN↔RU (по лемме; **ILI-провайдер** `ru_offset_map`/`align_by_ili` по EN-offset); **D5** якоря по offset + точная композиция (`anchor_pairs`/`compose_en_from_ru`/`cross_lingual_report`) |
 
 ### `scripts/` — запуск и данные
 | Файл | Назначение |
@@ -419,6 +436,7 @@ print("|person| + |male| == |male person| :", ok)
 | `run_corpus_eval.py` | Крупный корпус: тысячи предложений → `G`/память; сжатие/`recall` от объёма (`--features` top-K, `--save`) |
 | `run_feature_curve.py` | Кривая «размерность признаков (top-K) ↔ свойства/`recall@1`» |
 | `run_vector_demo.py` | Демо векторного слоя на реальных словах (слова → предложения → память) |
+| `run_diff_report.py` | **D1–D5**: прогон базиса дифференций EN↔RU (разложение, сжатие, якоря, композиция) → `results/vector/diff_report.txt` |
 | `run_stage4_combine.py`/`run_stage4_recursive.py`/`run_stage4_invariants.py` | combine / рекурсия / инварианты |
 | `fetch_*.py` | Скачивание WordNet / RuWordNet / OMW / RU-OMW |
 
@@ -655,6 +673,10 @@ RU «… **с** птица» → `instrument = птица` (со-локация,
   точность узла — но **ниже majority**: узкое место — постановка (точный узел среди ~1000), а не признаки.
   Причина структурная: глосса — атрибут **узла** (при сплите по узлам недоступна, при сплите по леммам
   даёт утечку). В API: `allow_inductive=False`, `confidence="low"`, сначала lookup OMW/RU-OMW.
+- Межъязыковые якоря (D5): алгебра переноса точна **всегда** (`frac_exact = 1.00`), но
+  **безпотерянная со-локация** ограничена покрытием ILI-моста (`cov_ru = 0.18` → `frac_lossless = 0.45`
+  на подвыборке `--limit 1200`); вне якорей связь EN↔RU не определена (нужен полный offset-мост /
+  co-location, а не post-hoc tie).
 
 ## 9. Источники и лицензии данных
 WordNet (Princeton, WordNet License); RuWordNet (CC BY); OMW / Wiktionary (`CC BY-SA`).

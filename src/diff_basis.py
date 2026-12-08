@@ -27,7 +27,7 @@ from src.fractal_vector import FractalVector
 
 __all__ = ["edge_delta", "reversibility_report", "own_features", "decompose_report",
            "build_diff_index", "cluster_diffs", "merged_report",
-           "verify_language", "verify_languages"]
+           "verify_language", "verify_languages", "language_frame"]
 
 
 def edge_delta(cf, parent: str, child: str) -> FractalVector:
@@ -106,22 +106,12 @@ def build_diff_index(feature_sets) -> Tuple[Dict[str, int], np.ndarray]:
     return idx, X
 
 
-def cluster_diffs(X: np.ndarray, vocab: List[str], threshold: float = 0.5) -> Dict[str, str]:
-    """D2: слить признаки с корреляцией ``Jaccard ≥ threshold`` в ОДИН генератор.
+def _dense_cluster(X: np.ndarray, vocab: List[str], threshold: float) -> Dict[str, str]:
+    """Плотный вариант кластеризации (``V×V`` матрица Jaccard).
 
-    Возвращает ``{признак -> имя_генератора}`` (синонимичные дифференции одного смысла →
-    один генератор). Имя — лексикографически минимальный член группы (детерминировано).
-    Для скорости группы ищутся по «характерным рёбрам»: два признака, встречающиеся ровно на
-    одном и том же множестве рёбер (попарное равенство), объединяются напрямую по хэшу.
+    Используется только при ``threshold <= 0`` — вырожденном случае, где нужен точный паритет с
+    прежним (плотным) поведением. Для ``threshold > 0`` работает быстрый ``cluster_diffs``.
     """
-    n = X.shape[1]
-    if n == 0:
-        return {}
-    keys: Dict[bytes, List[str]] = {}
-    for k in range(n):
-        keys.setdefault(X[:, k].tobytes(), []).append(vocab[k])   # одинаковые профили -> одна группа
-    inv = {w: min(g) for g in keys.values() for w in g}
-    # дополнительно: высокая (но не строгая) корреляция — через блочное пересечение по min_df
     inter = X.T.astype(np.int32) @ X.astype(np.int32)
     s = X.sum(axis=0).astype(np.int32)
     union = s[:, None] + s[None, :] - inter
@@ -129,6 +119,10 @@ def cluster_diffs(X: np.ndarray, vocab: List[str], threshold: float = 0.5) -> Di
         jacc = np.where(union > 0, inter / union, 0.0)
     np.fill_diagonal(jacc, 0.0)
     pairs = np.argwhere(np.triu(jacc, k=1) >= threshold)
+    keys: Dict[bytes, List[str]] = {}
+    for k in range(X.shape[1]):
+        keys.setdefault(X[:, k].tobytes(), []).append(vocab[k])
+    inv = {w: min(g) for g in keys.values() for w in g}
     parent = {w: w for w in vocab}
 
     def find(w):
@@ -138,6 +132,62 @@ def cluster_diffs(X: np.ndarray, vocab: List[str], threshold: float = 0.5) -> Di
         return w
 
     for a, b in pairs.tolist():
+        ra, rb = find(inv.get(vocab[a], vocab[a])), find(inv.get(vocab[b], vocab[b]))
+        if ra != rb:
+            parent[ra] = rb
+    members: Dict[str, List[str]] = {}
+    for w in vocab:
+        members.setdefault(find(w), []).append(w)
+    name = {root: min(g) for root, g in members.items()}
+    return {w: name[find(w)] for w in vocab}
+
+
+def cluster_diffs(X: np.ndarray, vocab: List[str], threshold: float = 0.5) -> Dict[str, str]:
+    """D2: слить признаки с корреляцией ``Jaccard ≥ threshold`` в ОДИН генератор.
+
+    Возвращает ``{признак -> имя_генератора}`` (синонимичные дифференции одного смысла →
+    один генератор). Имя — лексикографически минимальный член группы (детерминировано).
+
+    Быстро: пары-кандидаты ищутся по **соседству на рёбрах** (два признака с ``Jaccard > 0``
+    обязаны встретиться на общем ребре; остальные дают ``0 < threshold``). Так избегается плотная
+    ``V×V`` матрица корреляций (``V`` — словарь дифференций — может быть тысячами). Результат
+    совпадает с плотным вариантом при ``threshold > 0``.
+    """
+    n = X.shape[1]
+    if n == 0:
+        return {}
+    if threshold <= 0.0:                        # вырожденный случай (нет в реальном использовании)
+        return _dense_cluster(X, vocab, threshold)
+    keys: Dict[bytes, List[str]] = {}
+    for k in range(n):
+        keys.setdefault(X[:, k].tobytes(), []).append(vocab[k])   # одинаковые профили -> одна группа
+    inv = {w: min(g) for g in keys.values() for w in g}
+    # пересечения — только для пар признаков на общем ребре (прочие дают Jaccard = 0 < threshold)
+    by_row: Dict[int, List[int]] = {}
+    rows, cols = np.nonzero(X)
+    for r, c in zip(rows.tolist(), cols.tolist()):
+        by_row.setdefault(int(r), []).append(int(c))
+    inter: Dict[tuple, int] = {}
+    for cs in by_row.values():
+        for i in range(len(cs)):
+            a = cs[i]
+            for j in range(i + 1, len(cs)):
+                b = cs[j]
+                key = (a, b) if a < b else (b, a)
+                inter[key] = inter.get(key, 0) + 1
+    s = X.sum(axis=0).astype(np.int64)
+    parent = {w: w for w in vocab}
+
+    def find(w):
+        while parent[w] != w:
+            parent[w] = parent[parent[w]]
+            w = parent[w]
+        return w
+
+    for (a, b), iv in inter.items():
+        uni = int(s[a]) + int(s[b]) - iv
+        if uni <= 0 or (iv / uni) < threshold:
+            continue
         ra, rb = find(inv.get(vocab[a], vocab[a])), find(inv.get(vocab[b], vocab[b]))
         if ra != rb:
             parent[ra] = rb
@@ -206,59 +256,48 @@ def verify_language(cf, edges, threshold: float = 1.0) -> dict:
             "inherit_mean": float(np.mean(inherit)) if inherit else float("nan")}
 
 
-def verify_languages(langs, limit: int = 1500, seed: int = 0, threshold: float = 1.0) -> dict:
-    """D3: единый прогон верификации для нескольких языков (EN/RU/…).
+def language_frame(ontology, limit: int = 1500, seed: int = 0, pos: str = None):
+    """Подвыборка узлов (+родители) → признаки из глоссов/лемм (+тип) → ``(cf, edges, ids)``.
 
-    ``langs`` — итерируемое ``(name, ontology, is_ru)``. Выбирается подвыборка синсетов
-    (+родители), признаки из глоссов/лемм, затем ``verify_language`` на рёбрах внутри выборки.
+    Общий «каркас» для D1/D2/D3/D5: детерминированная подвыборка синсетов, признаки с
+    наследованием DAG + типовой признак ``type:*``, список ISA-рёбер внутри выборки.
+    ``pos`` фильтрует по префиксу id (``'n'``/``'v'``/… у мульти-POS; ``None`` — все).
     """
     from src.fractal_features import ConceptFeatures, concept_feature_sets
     from src.multipos import node_type
     from src.semantic_vectors import tokens
+    alln = [n for n in ontology.node_ids if not n.startswith("__")]
+    if pos is not None:
+        alln = [n for n in alln if (":" not in n) or n.split(":", 1)[0] == pos]
+    rng = np.random.default_rng(seed)
+    pick = rng.choice(len(alln), size=min(limit, len(alln)), replace=False)
+    ids = set()
+    for i in pick:
+        n = alln[int(i)]
+        ids.add(n)
+        for p in ontology.parents.get(n, ()):
+            if not p.startswith("__"):
+                ids.add(p)
+    ids = sorted(ids)
+    s = set(ids)
+    lex = set()
+    for i in ids:
+        lex |= set(tokens(" ".join(ontology.labels.get(i, ())) + " " + ontology.glosses.get(i, "")))
+    fs = dict(concept_feature_sets(ontology, ids, lex))
+    fs = {i: set(fs.get(i, ())) | {f"type:{node_type(ontology, i)}"} for i in ids}
+    cf = ConceptFeatures(fs)
+    edges = [(p, c) for c in ids for p in ontology.parents.get(c, ()) if p in s and p != c]
+    return cf, edges, ids
+
+
+def verify_languages(langs, limit: int = 1500, seed: int = 0, threshold: float = 1.0) -> dict:
+    """D3: единый прогон верификации для нескольких языков (EN/RU/…).
+
+    ``langs`` — итерируемое ``(name, ontology, is_ru)``. Для каждого языка берётся
+    ``language_frame`` (подвыборка + признаки), затем ``verify_language`` на рёбрах выборки.
+    """
     out: dict = {}
-    for name, onto, is_ru in langs:
-        alln = [n for n in onto.node_ids if not n.startswith("__")]
-        rng = np.random.default_rng(seed)
-        pick = rng.choice(len(alln), size=min(limit, len(alln)), replace=False)
-        ids = set()
-        for i in pick:
-            n = alln[int(i)]
-            ids.add(n)
-            for p in onto.parents.get(n, ()):
-                if not p.startswith("__"):
-                    ids.add(p)
-        ids = sorted(ids)
-        s = set(ids)
-        lex = set()
-        for i in ids:
-            lex |= set(tokens(" ".join(onto.labels.get(i, ())) + " " + onto.glosses.get(i, "")))
-        fs = dict(concept_feature_sets(onto, ids, lex))
-        fs = {i: set(fs.get(i, ())) | {f"type:{node_type(onto, i)}"} for i in ids}
-        cf = ConceptFeatures(fs)
-        edges = [(p, c) for c in ids for p in onto.parents.get(c, ()) if p in s and p != c]
+    for name, onto, _is_ru in langs:
+        cf, edges, _ids = language_frame(onto, limit, seed)
         out[name] = verify_language(cf, edges, threshold)
     return out
-
-    """D2: разложение на ОБЪЕДИНЁННЫЕ генераторы; проверить разложимость после слияния.
-
-    Генератор группы = объединение всех её признаков; для ребра ``v = u + Σ(генераторы own)``.
-    """
-    edges = list(edges)
-    own_sets = {e: set(own_features(cf, p, c)) for e, (p, c) in enumerate(edges)}
-    _, X = build_diff_index(own_sets)
-    vocab = sorted({w for s in own_sets.values() for w in s})
-    mapping = cluster_diffs(X, vocab, threshold)               # слово -> генератор
-    gens = sorted(set(mapping.values()))
-    # генератор -> набор его признаков (объединение)
-    g_feats: Dict[str, set] = {}
-    for w, g in mapping.items():
-        g_feats.setdefault(g, set()).add(w)
-    exact = 0
-    for e, (parent, child) in enumerate(edges):
-        gs = {mapping[w] for w in own_sets[e]}
-        delta = cf.basis.vector([w for g in gs for w in g_feats[g]])
-        if cf.vector(parent) + delta == cf.vector(child):
-            exact += 1
-    n = len(edges)
-    return {"edges": n, "delta_orig": len(vocab), "delta_merged": len(gens),
-            "exact_frac": (exact / n) if n else float("nan")}
