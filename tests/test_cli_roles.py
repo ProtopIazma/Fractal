@@ -77,3 +77,16 @@ def test_master_and_worker_cycle(tmp_path):
     assert r.returncode == 0, (r.stdout, r.stderr)
     mg = json.loads(r.stdout.splitlines()[-1])
     assert mg["max_abs_delta_dB_intra_part"] < 1e-12
+
+
+def test_cli_geom_address(tmp_path, capsys):
+    """geom-address: адрес узла + под-адрес формы (синоним как младший разряд геометрии)."""
+    from src.cli import main
+    src = str(tmp_path / "model")
+    _model().save(src)
+    assert main(["geom-address", "--model", src, "--word", "cat"]) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["n_readings"] == 1
+    rec = out["readings"][0]
+    assert rec["ordinal"] == 1 and rec["node"] == "cat"
+    assert len(rec["address"]) == len(rec["node_address"]) + len(rec["form_digits"])

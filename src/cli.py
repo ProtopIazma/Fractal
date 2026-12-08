@@ -202,6 +202,23 @@ def cmd_place(args) -> int:
     return 0
 
 
+def cmd_geom_address(args) -> int:
+    """[МАСТЕР] Геометрическая адресация слова: адрес узла(ов) + под-адрес формы.
+
+    Синонимы (леммы одного синсета) делят адрес узла (старшие разряды) и различаются под-адресом
+    формы (младшие); омоним нумеруется (``слово#k``) — каждому чтению соответствует адрес его узла
+    (``src/addressing.py``: ``GeometricAddressing``).
+    """
+    from src.addressing import GeometricAddressing
+    m = BerkovichModel.load(args.model, strict=args.strict)
+    ga = GeometricAddressing.from_model(m)
+    readings = ga.readings(args.word)
+    print(json.dumps({"word": args.word, "lang": m.lang, "q": int(m.tree.q),
+                      "n_readings": len(readings), "readings": readings},
+                     ensure_ascii=False, indent=2))
+    return 0
+
+
 def _vec_word_lists(lang: str):
     if lang == "ru":
         return ("собака,кошка,человек,женщина,птица", "гнать,видеть,есть", "большой")
@@ -382,6 +399,12 @@ def build_parser() -> argparse.ArgumentParser:
     pl.add_argument("--wsd", action="store_true")
     pl.add_argument("--strict", action="store_true")
     pl.set_defaults(func=cmd_place)
+
+    ga = sub.add_parser("geom-address", help="слово -> адрес узла + под-адрес формы (геометрия)")
+    ga.add_argument("--model", required=True)
+    ga.add_argument("--word", required=True)
+    ga.add_argument("--strict", action="store_true")
+    ga.set_defaults(func=cmd_geom_address)
 
     vb = sub.add_parser("vector-build", help="[МАСТЕР] собрать векторную модель из слов (нужны data/)")
     vb.add_argument("--lang", default="en", choices=["en", "ru"])

@@ -333,6 +333,7 @@ fractal-ai split --source models\model_en --k 3 --out work      # МАСТЕР: 
 fractal-ai train-part --part work\part_0 --epochs 20            # ВОРКЕР (на другой машине)
 fractal-ai merge --parts-dir work --out work\merged             # МАСТЕР: проверка манифеста + слияние
 fractal-ai classify --model work\merged --word cat --level 2
+fractal-ai geom-address --model models\model_en --word dog          # адрес узла + под-адрес формы
 
 # РАЗДЕЛЬНЫЕ РОЛИ (и сборка поставок Master/ и Worker/ — см. docs\SUPPLIES.md):
 fractal-master split ...        # мастер: split/merge/classify/place  (нужен полный стек)
@@ -383,7 +384,7 @@ ok = cf.vector("00007846") + cf.feature_vector("male") == cf.vector("09624168") 
 print("|person| + |male| == |male person| :", ok)
 ```
 
-Тесты: `pytest -q` → **307 passed, 1 skipped**.
+Тесты: `pytest -q` → **308 passed, 1 skipped**.
 
 > Windows-консоль (cp1251) не печатает `Γ`/кириллицу из отчётов скриптов → задан
 > `PYTHONUTF8=1` в `.env` (подхватывается VS Code и отладкой). В своём терминале:
@@ -415,7 +416,7 @@ print("|person| + |male| == |male person| :", ok)
 | `parallel.py` | **Распределённый слой**: манифест частей (sha256/версии/план), `train_part`, `hierarchical_split`/`merge_by_plan` (иерархия, `k >` ветвления корня), проверки при слиянии |
 | `cli.py` / `cli_master.py` / `cli_worker.py` / `runner.py` | **CLI ролей**: `fractal-master` (split/merge/classify/place) и `fractal-worker` (train-part/info); воркер-профиль **без онтологии** (см. `docs/SUPPLIES.md`) |
 | `tree_ops.py` / `fsutil.py` | лёгкие операции `single_parent` и `sha256_file` (вынесены из `ontology_io`, чтобы воркер не тянул онтологию) |
-| `cli.py` | **CLI `fractal-ai`**: `split` / `train-part` (воркер) / `merge` / `info` / `classify` / `place` / `vector-*` (в т.ч. `vector-address`) |
+| `cli.py` | **CLI `fractal-ai`**: `split` / `train-part` (воркер) / `merge` / `info` / `classify` / `place` / `geom-address` / `vector-*` (в т.ч. `vector-address`) |
 | `wsd.py` | **WSD** — Lesk по глоссам; **baseline без прогона**, доступен как опция API (`classify/place(..., context, wsd=True)`) |
 | `omw.py` | **OMW/RU-OMW**: многоязычные леммы → узлы EN-дерева (co-location) |
 | `stage4_eval.py` | Харнесс K3: link-prediction (MRR/Hits), граф-дистанции, Spearman, bootstrap |
