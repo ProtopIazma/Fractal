@@ -5,8 +5,9 @@
 # ==============================================================================
 """Тесты ``diff_basis``: разложение ребра на дифференции и обратимость."""
 
-from src.diff_basis import (decompose_report, edge_delta, merged_report,
-                            own_features, reversibility_report, verify_language)
+from src.diff_basis import (compress_basis, compression_curve, decompose_report,
+                            edge_delta, merged_report, own_features,
+                            reversibility_report, verify_language)
 from src.fractal_features import ConceptFeatures, concept_feature_sets
 from src.ontology_io import Ontology
 
@@ -62,3 +63,20 @@ def test_verify_language():
     r = merged_report(cf, edges, threshold=0.5)
     assert r["edges"] == 4 and r["exact_frac"] == 1.0
     assert r["delta_merged"] <= r["delta_orig"]                # слияние не увеличивает базис
+
+
+def test_compress_basis_and_curve():
+    """D2b: сжатие в генераторы по корреляции — базис уменьшается, различия и обратимость держатся."""
+    cf = _cf()
+    edges = [("person", "male person"), ("person", "adult"),
+             ("male person", "man"), ("male person", "boy")]
+    r = compress_basis(cf, edges, threshold=0.5)
+    base = compress_basis(cf, edges, threshold=1.0)
+    assert r["edges"] == 4 and r["n_concepts"] == 5
+    assert 0.0 < r["compress"] <= 1.0
+    assert 0.0 < r["distinct_frac"] <= 1.0
+    assert r["distinct_frac"] >= base["distinct_frac"]      # сжатие не теряет различий сверх строгого
+    assert r["reversible_frac"] == 1.0                        # π(v_child) = π(v_parent) + π(Δ) точно
+    curve = compression_curve(cf, edges, thresholds=(1.0, 0.5))
+    assert [c["threshold"] for c in curve] == [1.0, 0.5]
+    assert curve[0]["compress"] == 1.0                        # строгий профиль -> без слияний

@@ -27,6 +27,7 @@ from src.fractal_vector import FractalVector
 
 __all__ = ["edge_delta", "reversibility_report", "own_features", "decompose_report",
            "build_diff_index", "cluster_diffs", "merged_report",
+           "compress_basis", "compression_curve",
            "verify_language", "verify_languages", "language_frame"]
 
 
@@ -218,6 +219,64 @@ def merged_report(cf, edges, threshold: float = 1.0) -> dict:
     n = len(edges)
     return {"edges": n, "delta_orig": len(vocab), "delta_merged": len(g_feats),
             "exact_frac": (exact / n) if n else float("nan")}
+
+
+def compress_basis(cf, edges, threshold: float = 0.5) -> dict:
+    """D2b: сжатие базиса Δ — слияние дифференций в ОБЩИЕ генераторы по корреляции рёбер.
+
+    Группы взаимозаменяемых дифференций (Jaccard профилей рёбер ≥ ``threshold``) стягиваются в
+    один генератор; проекция понятия ``π(F) = {генератор(w) : w ∈ F}``. В спроектированном
+    пространстве ``Z_q^{D'}`` (``D'`` = число генераторов) алгебра остаётся **точной** по
+    линейности проекции (``π(v_child) = π(v_parent) + π(Δ)``). Единственная возможная потеря —
+    совпадение РАЗНЫХ понятий; она измеряется явно (``distinct_frac`` / ``edge_distinct_frac``).
+
+    Возвращает: ``delta_orig``/``delta_merged``/``compress`` (размер базиса до/после и отношение),
+    ``distinct_frac`` (доля различимых понятий после проекции), ``edge_distinct_frac`` (доля рёбер,
+    где ребёнок остался отличим от родителя — дифференция не потеряна), ``reversible_frac``
+    (точность проекции, = 1.0) и примеры слитых групп.
+    """
+    edges = list(edges)
+    own_sets = {e: set(own_features(cf, p, c)) for e, (p, c) in enumerate(edges)}
+    _, X = build_diff_index(own_sets)
+    vocab = sorted({w for s in own_sets.values() for w in s})
+    mapping = cluster_diffs(X, vocab, threshold) if vocab else {}
+
+    def gen(w: str) -> str:
+        return mapping.get(w, w)
+
+    proj = {c: frozenset(gen(w) for w in cf.features(c)) for c in cf.feature_sets}
+    distinct = len(set(proj.values()))
+    n_edges = len(edges)
+    edge_distinct = sum(1 for p, c in edges if proj.get(c) != proj.get(p))
+    reversible = 0
+    for p, c in edges:
+        pc, pp = proj.get(c, frozenset()), proj.get(p, frozenset())
+        if pc == (pp | (pc - pp)):                    # π(v_child) = π(v_parent) + π(Δ) (по множествам)
+            reversible += 1
+    g_feats: Dict[str, List[str]] = {}
+    for w, g in mapping.items():
+        g_feats.setdefault(g, []).append(w)
+    groups = {g: sorted(ws) for g, ws in g_feats.items() if len(ws) > 1}
+    n_gen = len(set(mapping.values())) if vocab else len(vocab)
+    n_concepts = len(cf.feature_sets)
+    return {
+        "edges": n_edges, "n_concepts": n_concepts,
+        "delta_orig": len(vocab), "delta_merged": n_gen,
+        "compress": (n_gen / len(vocab)) if vocab else 1.0,
+        "distinct": distinct,
+        "distinct_frac": (distinct / n_concepts) if n_concepts else float("nan"),
+        "edge_distinct_frac": (edge_distinct / n_edges) if n_edges else float("nan"),
+        "reversible_frac": (reversible / n_edges) if n_edges else float("nan"),
+        "n_groups": len(groups), "n_merged_features": sum(len(v) for v in groups.values()),
+        "sample_groups": {g: ws for g, ws in list(sorted(groups.items()))[:5]},
+    }
+
+
+def compression_curve(cf, edges, thresholds=(1.0, 0.5, 0.4, 0.3)) -> List[dict]:
+    """D2b: кривая «сжатие ↔ различимость» по порогам Jaccard (для отчёта)."""
+    keys = ("delta_merged", "compress", "distinct_frac", "edge_distinct_frac")
+    return [{"threshold": t, **{k: compress_basis(cf, edges, t)[k] for k in keys}}
+            for t in thresholds]
 
 
 def verify_language(cf, edges, threshold: float = 1.0) -> dict:

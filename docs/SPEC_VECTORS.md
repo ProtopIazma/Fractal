@@ -76,9 +76,9 @@
 > `phrase_vector.py`, `global_vector.py`, `multipos.py`, `vector_eval.py`).
 >
 > **Трек дифференций Δ (D1–D5)** — надстройка над фазами: взаимовычислимость слов через
-> дифференции (`src/diff_basis.py`: `decompose_report`/`cluster_diffs`/`verify_languages`/
-> `language_frame`) и **межъязыковые якоря + точная обратимая композиция** по ILI-offset
-> (`src/cross_align.py`: `ru_offset_map`/`align_by_ili`/`anchor_pairs`/`compose_en_from_ru`/
+> дифференции (`src/diff_basis.py`: `decompose_report`/`cluster_diffs`/`compress_basis`(D2b)/
+> `verify_languages`/`language_frame`) и **межъязыковые якоря + точная обратимая композиция** по
+> ILI-offset (`src/cross_align.py`: `ru_offset_map`/`align_by_ili`/`anchor_pairs`/`compose_en_from_ru`/
 > `cross_lingual_report`). Прогон — `scripts\run_diff_report.py`; числа и статусы — `docs/EVALUATION.md` §7.
 
 ## 8. Инварианты (тестируются)

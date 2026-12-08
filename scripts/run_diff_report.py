@@ -8,6 +8,7 @@
 
 D1  разложение узлов на дифференции (``exact_frac``, базис Δ, наследование)
 D2  сжатие базиса (``cluster_diffs`` — слияние синонимичных дифференций по корреляции рёбер)
+D2b сжатие базиса в ГЕНЕРАТОРЫ по корреляции (``compress_basis``) — кривая «сжатие↔различимость»
 D3  верификация взаимовычислимости внутри языка (EN и RU идентично)
 D4  мост по общей лемме (surface; между EN и RU ожидаемо ≈0)
 D4b ILI-провайдер: RU-лемма -> EN-offset (``omw-ru.tab``)
@@ -26,8 +27,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
 from src.cross_align import align_by_ili, align_diffs, cross_lingual_report  # noqa: E402
-from src.diff_basis import (decompose_report, language_frame, merged_report,  # noqa: E402
-                            own_features, verify_languages)
+from src.diff_basis import (compress_basis, compression_curve, decompose_report,  # noqa: E402
+                            language_frame, merged_report, own_features,
+                            verify_languages)
 from src.multipos import load_ruwordnet_multipos, load_wordnet_multipos      # noqa: E402
 
 WNDIR = os.path.join(ROOT, "data", "wordnet")
@@ -76,6 +78,8 @@ def main() -> int:
         "D1_ru": decompose_report(cf_ru, edges_ru),
         "D2_en": merged_report(cf_en, edges_en, args.threshold),
         "D2_ru": merged_report(cf_ru, edges_ru, args.threshold),
+        "D2b_en": compression_curve(cf_en, edges_en),
+        "D2b_ru": compression_curve(cf_ru, edges_ru),
         "D3": verify_languages([("en", en, False), ("ru", ru, True)],
                                args.limit, args.seed, args.threshold),
         "D4": _d4_summary(align_diffs(diffs_en, diffs_ru, en, ru)),
