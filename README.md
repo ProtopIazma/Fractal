@@ -264,6 +264,16 @@ noun/verb/adj склеятся), его вектор — ОБЩИЕ генера
 (геометрия, без лимита): `scripts\build_full_models.py --lang en|ru` (EN **117664** узла, RU **49717**).
 Для сборки на полных данных `fractal_features` ускорен (нижний регистр лексикона один раз; базис без O(N²)).
 
+**Подготовка к обучению в ВОРКЕРАХ** (`scripts\prepare_workers.py --lang en|ru --k N`). Полное дерево
+целиком (θ=ℓ=0) не обучается, но `train_part` учит часть на **ограниченной** выборке пар (`sample` +
+рёбра), поэтому модель «нарезается» на части + манифест (`hierarchical_split`) и учится воркерами, затем
+`merge`. На полных моделях: EN `k=20` → части **1…36060** узлов (median 700); RU `k=20` → **113…16608**
+(median 114). **Ограничение:** `parallel.py` не режет **цепочки** (однодетные пути, `max_parts=1`),
+поэтому в полном multipos-дереве остаются крупные неразделяемые части (EN 36060/31240/18157): их обучение
+тяжело (RAM ~2 ГБ, минуты/эпоху), тогда как обычная часть 319 узлов учится за **~3 с**. Итог: полные модели
+**подготовлены** к воркерам, малые/средние части учатся быстро; для равномерности нужно избегать длинных
+цепочек. `parallel.py` входит в `code_version`, поэтому правила нарезки менять нельзя.
+
 **Многократный перевод туда-сюда — сходится, без бесконтрольного дрейфа.** `UniLan.roundtrip`
 = **объединение** переводов (монотонно, не убывает) ⇒ множество растёт до **кластера синонимов/полисемии**
 концепта и останавливается. На реальной модели (284 слова): сходятся **за ≤2 раунда** (все),
@@ -402,6 +412,8 @@ python scripts\run_unilan.py --limit 1200                            # unilan: �
 python scripts\build_full_models.py --lang en                         # ПОЛНАЯ EN-модель (WordNet, ~117664 узла)
 python scripts\build_full_models.py --lang ru                         # ПОЛНАЯ RU-модель (RuWordNet, ~49717)
 python scripts\run_unilan.py --full                                  # ПОЛНЫЙ unilan (все концепты, ~2 мин)
+python scripts\prepare_workers.py --lang en --k 20                    # нарезать ПОЛНУЮ модель на части для воркеров
+python scripts\prepare_workers.py --lang ru --k 20                    #   (+ манифест; затем train-part / merge)
 ```
 
 ```python
@@ -498,6 +510,7 @@ print("|person| + |male| == |male person| :", ok)
 | `run_diff_report.py` | **D1–D5**: прогон базиса дифференций EN↔RU (разложение, сжатие, якоря, композиция) → `results/vector/diff_report.txt` |
 | `run_unilan.py` | **unilan**: чисто понятийный слой (концепты EN↔RU + переводчики + `G`) → `models/vector_unilan/` + отчёт; `--full` — по всей онтологии |
 | `build_full_models.py` | **Полные языковые модели**: EN/RU из полных онтологий (без лимита) → `models/model_<lang>_full` |
+| `prepare_workers.py` | **Подготовка к воркерам**: `hierarchical_split` полной модели → `work_<lang>_full/part_*` + манифест |
 | `run_stage4_combine.py`/`run_stage4_recursive.py`/`run_stage4_invariants.py` | combine / рекурсия / инварианты |
 | `fetch_*.py` | Скачивание WordNet / RuWordNet / OMW / RU-OMW |
 
