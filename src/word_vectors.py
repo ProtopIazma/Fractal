@@ -132,18 +132,22 @@ class WordVectors:
         return self
 
     @classmethod
-    def from_features(cls, feature_sets, mode: str = "onehot", word_types=None) -> "WordVectors":
-        """Собрать БЕЗ онтологии (для ``load``): признаки слов (+опц. типы).
+    def from_features(cls, feature_sets, mode: str = "onehot", word_types=None,
+                      senses=None, sense_features=None) -> "WordVectors":
+        """Собрать БЕЗ онтологии (для ``load``): признаки слов (+опц. типы и смыслы).
 
-        ``senses``/``senses_of_type`` недоступны (нет онтологии) — но ``vector``/``types`` работают.
+        Если переданы ``senses`` (``{слово: [sense_id, ...]}``) и ``sense_features``
+        (``{sense_id: [признак, ...]}``) — работают ``senses``/``sense_features`` (нужно для адресации
+        омонимов; см. ``src/addressing.py``). Иначе доступны только ``vector``/``types``.
         """
         obj = cls.__new__(cls)
         obj.ontology = None
         obj.lexicon = set()
         obj.mode = mode
         obj._ids = []
-        obj._senses = {}
-        obj._id_feats = {}
+        obj._senses = {str(k).strip().lower(): [str(s) for s in v]
+                       for k, v in (senses or {}).items()}
+        obj._id_feats = {str(s): set(fs) for s, fs in (sense_features or {}).items()}
         obj._word_types = {str(k).strip().lower(): v for k, v in (word_types or {}).items()}
         obj.concepts = ConceptFeatures(feature_sets, mode=mode)
         return obj

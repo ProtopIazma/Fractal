@@ -26,6 +26,8 @@ def test_cli_vector_commands_registered():
         == "cmd_vector_remember"
     assert ap.parse_args(["vector-recall", "--model", "x", "--tokens", "a b", "--k", "2"]).func \
         .__name__ == "cmd_vector_recall"
+    assert ap.parse_args(["vector-address", "--model", "x", "--word", "cat"]).func.__name__ \
+        == "cmd_vector_address"
 
 
 @pytest.mark.skipif(not os.path.exists(_WN_VERB), reason="нет data/wordnet (multi-POS)")
@@ -44,6 +46,12 @@ def test_cli_vector_smoke(tmp_path, capsys):
 
     assert main(["vector-sentence", "--model", d, "--tokens", "dog see cat with bird", "--cues", "en"]) == 0
     assert '"instrument"' in capsys.readouterr().out             # доп. роль из предлога
+    assert main(["vector-address", "--model", d, "--word", "dog"]) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["known"] and out["form_subaddress"] == "form:dog"
+    assert out["n_senses"] == 1 and out["readings"][0]["form"] == "dog#1"
+
+
 
 
 @pytest.mark.skipif(not (os.path.exists(_OMW) or os.path.exists(_RU_TAB)),

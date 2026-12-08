@@ -304,6 +304,30 @@ def cmd_vector_recall(args) -> int:
     return 0
 
 
+def cmd_vector_address(args) -> int:
+    """[МАСТЕР] Адресация слова (векторный слой): чтения ``слово#k`` + под-адрес формы.
+
+    Синонимы (леммы одного синсета) различаются ПОД-АДРЕСОМ формы; омоним нумеруется — каждому
+    чтению ``слово#k`` соответствует адрес его смысла (см. ``src/addressing.py``).
+    """
+    from src.addressing import AddressedVectors, form_subaddress, subaddress_digits
+    vm = _vec_load(args)
+    av = AddressedVectors(vm.wv)
+    w = args.word.strip().lower()
+    if not av.has(w):
+        print(json.dumps({"word": w, "known": False}, ensure_ascii=False))
+        return 0
+    q = int(av.basis.q)
+    readings = [{"ordinal": r["ordinal"], "form": r["form"], "sense_id": r["sense_id"],
+                 "n_features": r["n_features"], "support": len(r["vector"].support())}
+                for r in av.readings(w)]
+    print(json.dumps({"word": w, "known": True, "n_senses": len(readings),
+                      "form_subaddress": form_subaddress(w),
+                      "subaddress_digits": list(subaddress_digits(w, q, 4)), "q": q,
+                      "readings": readings}, ensure_ascii=False, indent=2))
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Парсер подкоманд: split / train-part / merge / info / classify / place."""
     ap = argparse.ArgumentParser(
@@ -371,6 +395,12 @@ def build_parser() -> argparse.ArgumentParser:
     vb.add_argument("--ru-tab", default=os.path.join("data", "omw-ru.tab"))
     vb.add_argument("--out", required=True)
     vb.set_defaults(func=cmd_vector_build)
+
+    vaddr = sub.add_parser("vector-address",
+                           help="слово -> чтения (слово#k) + под-адрес формы (синонимы/омонимы)")
+    vaddr.add_argument("--model", required=True, help="каталог векторной модели (vector-build)")
+    vaddr.add_argument("--word", required=True)
+    vaddr.set_defaults(func=cmd_vector_address)
 
     for name, fn, extra in (("vector-sentence", cmd_vector_sentence, None),
                             ("vector-remember", cmd_vector_remember, "label"),

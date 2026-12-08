@@ -364,6 +364,7 @@ fractal-ai vector-build --lang en --out models\vector_en               # сло�
 fractal-ai vector-sentence --model models\vector_en --tokens "dog chase cat with bird" --cues en
 fractal-ai vector-remember --model models\vector_en --tokens "dog chase cat" --label base
 fractal-ai vector-recall   --model models\vector_en --tokens "dog chase cat"
+fractal-ai vector-address  --model models\vector_en --word dog         # чтения (dog#k) + под-адрес формы
 fractal-ai vector-build --lang ru --out models\vector_ru               # RU: adj после сущ., предлоги с/к/в
 fractal-ai vector-sentence --model models\vector_ru --lang ru --tokens "собака гнать кошка с птица"
 fractal-ai vector-build --lang en --words "cat,dog,bird" --verbs "see" --multilingual --out models\vector_ml
@@ -414,7 +415,7 @@ print("|person| + |male| == |male person| :", ok)
 | `parallel.py` | **Распределённый слой**: манифест частей (sha256/версии/план), `train_part`, `hierarchical_split`/`merge_by_plan` (иерархия, `k >` ветвления корня), проверки при слиянии |
 | `cli.py` / `cli_master.py` / `cli_worker.py` / `runner.py` | **CLI ролей**: `fractal-master` (split/merge/classify/place) и `fractal-worker` (train-part/info); воркер-профиль **без онтологии** (см. `docs/SUPPLIES.md`) |
 | `tree_ops.py` / `fsutil.py` | лёгкие операции `single_parent` и `sha256_file` (вынесены из `ontology_io`, чтобы воркер не тянул онтологию) |
-| `cli.py` | **CLI `fractal-ai`**: `split` / `train-part` (воркер) / `merge` / `info` / `classify` / `place` |
+| `cli.py` | **CLI `fractal-ai`**: `split` / `train-part` (воркер) / `merge` / `info` / `classify` / `place` / `vector-*` (в т.ч. `vector-address`) |
 | `wsd.py` | **WSD** — Lesk по глоссам; **baseline без прогона**, доступен как опция API (`classify/place(..., context, wsd=True)`) |
 | `omw.py` | **OMW/RU-OMW**: многоязычные леммы → узлы EN-дерева (co-location) |
 | `stage4_eval.py` | Харнесс K3: link-prediction (MRR/Hits), граф-дистанции, Spearman, bootstrap |

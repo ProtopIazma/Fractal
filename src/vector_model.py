@@ -96,7 +96,9 @@ class VectorModel:
                 "feature_sets": {w: list(fs) for w, fs in cs.feature_sets.items()},
                 "word_types": {w: self.type(w) for w in cs.feature_sets},
                 "slots": self.memory._slots, "labels": self.memory._labels,
-                "groups": self.memory._groups}
+                "groups": self.memory._groups,
+                "senses": {w: list(s) for w, s in self.wv._senses.items()},
+                "sense_features": {s: sorted(fs) for s, fs in self.wv._id_feats.items()}}
         with open(path, "w", encoding="utf-8") as fh:
             json.dump(data, fh, ensure_ascii=False)
         return sha256_file(path)
@@ -108,7 +110,9 @@ class VectorModel:
         with open(path, "r", encoding="utf-8") as fh:
             d = json.load(fh)
         wv = WordVectors.from_features(d["feature_sets"], mode=d["mode"],
-                                       word_types=d.get("word_types"))
+                                       word_types=d.get("word_types"),
+                                       senses=d.get("senses"),
+                                       sense_features=d.get("sense_features"))
         vm = cls.__new__(cls)
         vm.ontology = None
         vm.wv = wv
