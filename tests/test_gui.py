@@ -401,3 +401,42 @@ def test_gui_stops_on_invalid_input(monkeypatch):
         assert app._busy is False, "команда всё-таки запустилась при неверном вводе"
     finally:
         app.destroy()
+
+
+def test_gui_master_addressing_buttons():
+    """В окне мастера есть вкладка адресации: кнопки «Адрес: геометрия» и «Адрес: вектор»."""
+    from tkinter import ttk
+
+    app = _make_app("master")
+    try:
+        texts = [str(b.cget("text")) for b in _walk(app) if isinstance(b, ttk.Button)]
+        assert any("геометрия" in t for t in texts), "нет кнопки «Адрес: геометрия»"
+        assert any("вектор" in t for t in texts), "нет кнопки «Адрес: вектор»"
+    finally:
+        app.destroy()
+
+
+def test_gui_geom_address_runs():
+    """Кнопка «Адрес: геометрия» показывает адрес узла (``node_address``) и под-адрес формы."""
+    import time
+    from tkinter import ttk
+
+    from src.gui import is_model_dir
+
+    if not is_model_dir(os.path.join(ROOT, "models", "model_en")):
+        pytest.skip("нет models/model_en")
+    app = _make_app("master")
+    try:
+        buttons = [w for w in _walk(app) if isinstance(w, ttk.Button)]
+        geo = next(b for b in buttons if "геометрия" in str(b.cget("text")))
+        geo.invoke()
+        text = ""
+        for _ in range(250):
+            app.update()
+            text = app._log_widget.get("1.0", "end")
+            if "node_address" in text or "ошибка" in text.lower():
+                break
+            time.sleep(0.02)
+        assert "node_address" in text, text[-400:]
+    finally:
+        app.destroy()

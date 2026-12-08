@@ -338,7 +338,7 @@ fractal-ai geom-address --model models\model_en --word dog          # адрес
 # РАЗДЕЛЬНЫЕ РОЛИ (и сборка поставок Master/ и Worker/ — см. docs\SUPPLIES.md):
 fractal-master split ...        # мастер: split/merge/classify/place  (нужен полный стек)
 fractal-worker train-part ...   # воркер: train-part/train-all/info  (достаточно numpy)
-fractal-gui-master              # ГРАФИЧЕСКИЙ интерфейс мастера (tkinter, без текстовых команд)
+fractal-gui-master              # ГРАФИЧЕСКИЙ интерфейс мастера (split/merge/classify/place/адресация)
 fractal-gui-worker              # ГРАФИЧЕСКИЙ интерфейс воркера (tkinter, без текстовых команд)
 python _build\make_supply.py    # собрать папки-поставки Master/ и Worker/ (+ wheel)
 python _build\make_supply.py --zip       # + worker.zip / master.zip (готовые архивы для раздачи)
@@ -384,7 +384,7 @@ ok = cf.vector("00007846") + cf.feature_vector("male") == cf.vector("09624168") 
 print("|person| + |male| == |male person| :", ok)
 ```
 
-Тесты: `pytest -q` → **309 passed, 1 skipped**.
+Тесты: `pytest -q` → **311 passed, 1 skipped**.
 
 > Windows-консоль (cp1251) не печатает `Γ`/кириллицу из отчётов скриптов → задан
 > `PYTHONUTF8=1` в `.env` (подхватывается VS Code и отладкой). В своём терминале:

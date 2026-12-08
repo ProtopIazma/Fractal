@@ -247,8 +247,9 @@ def run_command(func, **kwargs):
 
 def _master_commands():
     """Команды мастера (cli). Импорт ленивый: воркер-профиль эту ветку не выполняет."""
-    from src.cli import cmd_classify, cmd_merge, cmd_place, cmd_split
-    return cmd_split, cmd_merge, cmd_classify, cmd_place
+    from src.cli import (cmd_classify, cmd_geom_address, cmd_merge, cmd_place,
+                         cmd_split, cmd_vector_address)
+    return cmd_split, cmd_merge, cmd_classify, cmd_place, cmd_geom_address, cmd_vector_address
 
 
 def _worker_commands():
@@ -556,7 +557,7 @@ def create_app(role: str = "both"):
             self._set_busy(False)
         # ---------------- вкладка МАСТЕР ----------------
         def _build_master(self, nb):
-            cmd_split, cmd_merge, cmd_classify, cmd_place = _master_commands()
+            cmd_split, cmd_merge, cmd_classify, cmd_place, cmd_geom_address, cmd_vector_address = _master_commands()
             tab = ttk.Frame(nb)
             nb.add(tab, text="МАСТЕР")
             sub = ttk.Notebook(tab)
@@ -835,6 +836,42 @@ def create_app(role: str = "both"):
             self._buttons += [b1, b2]
             e_model.bind("<FocusOut>", lambda _e: update_word_model())
             update_word_model()
+
+            # 4) адресация (синонимы/омонимы): под-адрес формы + номер смысла
+            ad = ttk.Frame(sub)
+            ad.columnconfigure(1, weight=1)
+            sub.add(ad, text="4. Адресация (синонимы/омонимы)")
+            a_gmodel = tk.StringVar(value=os.path.join("models", "model_en"))
+            a_vmodel = tk.StringVar(value=os.path.join("models", "vector_en"))
+            a_word = tk.StringVar(value="dog")
+            self._field(ad, 0, "Модель геометрии (model.json)", a_gmodel, browse=lambda:
+                        self._pick_model(a_gmodel, "Выберите модель (model.json)"))
+            self._field(ad, 1, "Модель векторов (vector.json)", a_vmodel, browse=lambda:
+                        self._pick_dir(a_vmodel, "Каталог векторной модели"))
+            self._field(ad, 2, "Слово", a_word)
+            ttk.Label(ad, foreground="#555", text=("синонимы: общий адрес значения + под-адрес формы; "
+                                                   "омоним: чтения «слово#k»")).grid(
+                row=3, column=0, columnspan=3, sticky="w", padx=4, pady=(2, 0))
+
+            def check_addr(model_var):
+                errs = []
+                if not model_var.get().strip():
+                    errs.append("Модель: путь не может быть пустым.")
+                if not a_word.get().strip():
+                    errs.append("Слово: поле не может быть пустым.")
+                return errs
+
+            abar = ttk.Frame(ad)
+            abar.grid(row=4, column=0, columnspan=3, sticky="we")
+            a_bg = ttk.Button(abar, text="Адрес: геометрия", command=lambda: self._run_async(
+                "geom-address", cmd_geom_address, check=lambda: check_addr(a_gmodel),
+                model=a_gmodel.get().strip(), word=a_word.get().strip(), strict=False))
+            a_bv = ttk.Button(abar, text="Адрес: вектор", command=lambda: self._run_async(
+                "vector-address", cmd_vector_address, check=lambda: check_addr(a_vmodel),
+                model=a_vmodel.get().strip(), word=a_word.get().strip()))
+            a_bg.pack(side="left", padx=4)
+            a_bv.pack(side="left", padx=4)
+            self._buttons += [a_bg, a_bv]
         # ---------------- вкладка ВОРКЕР ----------------
         def _build_worker(self, nb):
             cmd_train_part, cmd_train_all, cmd_info = _worker_commands()
