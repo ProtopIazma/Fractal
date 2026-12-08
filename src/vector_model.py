@@ -129,6 +129,20 @@ class VectorModel:
                      ids: Optional[Iterable[str]] = None, mode: str = "onehot") -> "VectorModel":
         return cls(load_wordnet_multipos(path), lexicon, ids=ids, mode=mode)
 
+    @classmethod
+    def from_features(cls, wv: "WordVectors") -> "VectorModel":
+        """Собрать ``VectorModel`` поверх готового ``WordVectors`` (без онтологии).
+
+        Нужно для двуязычной модели ``unilan`` (``src/unilan.py``): слова обоих языков в одном
+        общем базисе генераторов.
+        """
+        vm = cls.__new__(cls)
+        vm.ontology = None
+        vm.wv = wv
+        vm.layout = wv.layout()
+        vm.memory = FractalMemory(vm.layout)
+        return vm
+
     def attach_multilingual(self, omw_zip: Optional[str] = None, ru_tab: Optional[str] = None,
                             langs=("ita", "fra", "nld", "pol")) -> int:
         """Привязать OMW/RU-OMW леммы к узлам дерева (co-location) и обновить словарь слов.

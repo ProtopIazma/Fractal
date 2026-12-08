@@ -26,6 +26,7 @@ htmlcov/
 # Рабочие артефакты обучения/экспериментов
 # (учебная demo-модель models/model_en остаётся в репозитории)
 models/_*
+models/vector_*/
 results/
 runs/
 *.log

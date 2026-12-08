@@ -246,6 +246,16 @@ EN↔RU не определена. Апробация D1–D5 (разложен�
 `…[1,0,0]`/`…[1,0,1]`/`…[1,0,2]` (общий префикс значения, разные младшие разряды, `d_p = q⁻²`);
 `readings("bank")` → нумерованные `bank#1…bank#10` с адресами своих узлов (`dp = 1.0`).
 
+**Двуязычная модель `unilan` (векторный слой, `src/unilan.py`).** Дифференции EN и RU отображаются
+в **общий базис** генераторов по ILI-offset (`ili:<offset>`; языколокальные — `en:*`/`ru:*`), поэтому
+эквиваленты (`dog`/`собака`) делят общие генераторы. Прогон `scripts\run_unilan.py --limit 1200`:
+**10497 слов** (EN 3968 + RU 6529), **5682 общих генератора**; покрытие мостом `cov_en = 0.59`,
+`cov_ru = 0.16`; по **якорям** (49): смысл присутствует с обеих сторон в **65%** (`frac_anchor_shared`),
+но средний Jaccard `ili`-частей всего **0.034** — **точечной со-локации (`d_p = 0`) на реальных данных
+не достигается** (гранулярность WordNet↔Wikt-OMW + покрытие RU 16%). Это согласуется с D4b (~20%) и D5
+(`frac_lossless = 0.45`): `unilan` даёт **общий базис** (адреса сравнимы), но выравнивание смыслов
+остаётся частичным.
+
 **Глобальный вектор `G`.** Безпотерянная фрактальная грамматика с указателями (`src/global_vector.py`):
 `G` — растущий словарь форм; форма рекурсивна (`s`-слот / `p`-фраза / `R`-указатель); `encode`
 сжимает форму в программу указателей, `record` пополняет словарь, `decode` разворачивает,
@@ -372,6 +382,7 @@ fractal-ai vector-build --lang en --words "cat,dog,bird" --verbs "see" --multili
 fractal-ai vector-sentence --model models\vector_ml --tokens "собака see cat"   # aliases: собака = dog
 
 python scripts\run_diff_report.py --limit 1200 --out results\vector   # D1–D5: базис дифференций EN↔RU
+python scripts\run_unilan.py --limit 1200                            # двуязычная модель unilan (EN↔RU)
 ```
 
 ```python
@@ -384,7 +395,7 @@ ok = cf.vector("00007846") + cf.feature_vector("male") == cf.vector("09624168") 
 print("|person| + |male| == |male person| :", ok)
 ```
 
-Тесты: `pytest -q` → **311 passed, 1 skipped**.
+Тесты: `pytest -q` → **313 passed, 1 skipped**.
 
 > Windows-консоль (cp1251) не печатает `Γ`/кириллицу из отчётов скриптов → задан
 > `PYTHONUTF8=1` в `.env` (подхватывается VS Code и отладкой). В своём терминале:
@@ -436,6 +447,7 @@ print("|person| + |male| == |male person| :", ok)
 | `role_dag.py` | **Ролевой DAG**: частичный порядок ролей, `role_set_distance` (валентность) |
 | `diff_basis.py` | **Базис дифференций Δ**: взаимовычислимость `v=u+Δ`/`v−Δ=u`; `reversibility_report`; `cluster_diffs` (D2 сжатие — быстрый co-occurrence); `compress_basis`/`compression_curve` (**D2b** сжатие в генераторы); `language_frame` (каркас выборки+признаки) |
 | `cross_align.py` | **D4/D4b/D5**: согласование дифференций EN↔RU (по лемме; **ILI-провайдер** `ru_offset_map`/`align_by_ili` по EN-offset); **D5** якоря по offset + точная композиция (`anchor_pairs`/`compose_en_from_ru`/`cross_lingual_report`) |
+| `unilan.py` | **Сборка `unilan`** (EN↔RU): `shared_feature_sets`/`build_unilan` — общий базис генераторов по ILI-offset (эквиваленты делят генераторы `ili:<offset>`) |
 
 ### `scripts/` — запуск и данные
 | Файл | Назначение |
@@ -465,6 +477,7 @@ print("|person| + |male| == |male person| :", ok)
 | `run_feature_curve.py` | Кривая «размерность признаков (top-K) ↔ свойства/`recall@1`» |
 | `run_vector_demo.py` | Демо векторного слоя на реальных словах (слова → предложения → память) |
 | `run_diff_report.py` | **D1–D5**: прогон базиса дифференций EN↔RU (разложение, сжатие, якоря, композиция) → `results/vector/diff_report.txt` |
+| `run_unilan.py` | **unilan** (EN↔RU): сборка двуязычной векторной модели на общем базисе → `models/vector_unilan` + отчёт |
 | `run_stage4_combine.py`/`run_stage4_recursive.py`/`run_stage4_invariants.py` | combine / рекурсия / инварианты |
 | `fetch_*.py` | Скачивание WordNet / RuWordNet / OMW / RU-OMW |
 
@@ -482,6 +495,7 @@ print("|person| + |male| == |male person| :", ok)
 | `models/model_en_v2/` | обученная EN-модель после цикла split→train(40 эп)→merge (1001 узел) |
 | `models/model_ru/` | RU-модель (RuWordNet, корень `144174-N` «животное», 451 узел → 452 после слияния) |
 | `models/model_unilan/` | **двуязычная**: EN-дерево (`animal`, 1000 узлов) + леммы OMW/RU-OMW, `lang="multi"` |
+| `models/vector_unilan/` | **двуязычная векторная модель** (EN↔RU, общий базис генераторов; `scripts\run_unilan.py`); генерируется, в git не версионируется |
 
 Собрать/пересобрать двуязычную модель (EN-дерево + леммы ita/fra/nld/pol + RU):
 

@@ -11,7 +11,7 @@
 | Репозиторий | `https://github.com/ProtopIazma/Fractal.git`, ветка `main` |
 | Корень проекта | папка, где лежат `src/`, `scripts/`, `tests/`, `pyproject.toml` |
 | Python | 3.12 (uv-managed), зависимости — `requirements.txt` |
-| Ожидаемые тесты | **311 passed, 1 skipped** (`test_padic_opt` — нет внешнего `padic_ml`) |
+| Ожидаемые тесты | **313 passed, 1 skipped** (`test_padic_opt` — нет внешнего `padic_ml`) |
 | `code_version` моделей | `122954a00230a679` (должна совпадать у всех частей) |
 | Окружение | `.venv` — **junction** на `%LOCALAPPDATA%\fractal-ai-venv` (вне Dropbox) |
 
@@ -75,7 +75,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\bootstrap.ps1
 venv home : C:\Users\<user>\AppData\Local\fractal-ai-venv
 python    : Python 3.12.16
   OK      WordNet (EN) / RuWordNet (RU) / OMW-1.4 / RU-OMW (wikt)
-311 passed, 1 skipped
+313 passed, 1 skipped
 ```
 ⚠️ **Нельзя** делать `uv venv .venv` внутри Dropbox — вернётся проблема с гидратацией/блокировками.
 
