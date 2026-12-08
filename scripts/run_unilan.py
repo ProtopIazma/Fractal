@@ -55,6 +55,8 @@ def main() -> int:
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--out", default=os.path.join(ROOT, "models", "vector_unilan"))
     ap.add_argument("--report", default=os.path.join(ROOT, "results", "vector", "unilan_report.txt"))
+    ap.add_argument("--shared-only", action="store_true",
+                    help="нормализовать базис: оставить только общие генераторы ili: (без en:/ru:)")
     args = ap.parse_args()
 
     if not os.path.exists(RUDB) or not os.path.exists(RUTAB):
@@ -63,13 +65,15 @@ def main() -> int:
 
     en = load_wordnet_multipos(WNDIR)
     ru = load_ruwordnet_multipos(RUDB)
-    ids_en = _sample(en, args.limit, args.seed, pos="n")
+    ids_en = _sample(en, args.limit, args.seed, pos=None)
     ids_ru = _sample(ru, args.limit, args.seed)
 
-    vm, stats = build_unilan(en, ru, RUTAB, ids_en, ids_ru, pos="n")
+    vm, stats = build_unilan(en, ru, RUTAB, ids_en, ids_ru, pos=None,
+                             shared_only=bool(args.shared_only))
     os.makedirs(args.out, exist_ok=True)
     sha = vm.save(os.path.join(args.out, "vector.json"))
-    res = {"limit": args.limit, "seed": args.seed, "info": vm.info(), "sha256": sha, **stats}
+    res = {"limit": args.limit, "seed": args.seed, "shared_only": bool(args.shared_only),
+           "info": vm.info(), "sha256": sha, **stats}
     print(json.dumps(res, ensure_ascii=False, indent=2))
     os.makedirs(os.path.dirname(args.report), exist_ok=True)
     with open(args.report, "w", encoding="utf-8") as fh:
