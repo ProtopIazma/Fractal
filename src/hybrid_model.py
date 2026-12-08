@@ -86,12 +86,38 @@ class HybridModel:
             out.sort(key=lambda c: not c["type_match"])
         return out
 
+    # ---- адресация (синонимы/омонимы) ----
+
+    def address(self, word: str) -> dict:
+        """Совмещённая адресация слова: вектор (под-адрес формы + чтения ``слово#k``) + геометрия.
+
+        Векторный слой: ``AddressedVectors`` (под-адрес ``form:<лемма>`` + нумерованные чтения);
+        геометрия: ``GeometricAddressing`` (адрес узла + под-адрес формы). См. ``src/addressing.py``.
+        """
+        from src.addressing import AddressedVectors, GeometricAddressing, form_subaddress
+        out: dict = {"word": word}
+        if self.algebra.has(word):
+            av = AddressedVectors(self.algebra.wv)
+            out["form_subaddress"] = form_subaddress(word)
+            out["readings"] = [{"ordinal": r["ordinal"], "form": r["form"],
+                                "sense_id": r["sense_id"], "n_features": r["n_features"]}
+                               for r in av.readings(word)]
+        else:
+            out["readings"] = []
+        try:
+            ga = GeometricAddressing.from_model(self.geometry)
+            out["geometry"] = ga.readings(word)
+        except Exception:                                    # геометрия без адресов — не критично
+            out["geometry"] = []
+        return out
+
     # ---- сводка ----
 
     def explain(self, word: str, level: Optional[int] = None) -> dict:
-        """Совмещённое описание слова: геометрия (узлы) + алгебра (тип/носитель)."""
+        """Совмещённое описание слова: геометрия (узлы) + алгебра (тип/носитель) + адресация."""
         rec = {"word": word, "in_algebra": self.algebra.has(word),
-               "type": self.type(word), "geometry": self.classify(word, level)}
+               "type": self.type(word), "geometry": self.classify(word, level),
+               "address": self.address(word)}
         if self.algebra.has(word):
             rec["support"] = len(self.vector(word).support())
         return rec

@@ -52,6 +52,18 @@ def test_explain_combines():
     rec = h.explain("cat")
     assert rec["in_algebra"] and rec["type"] == "entity"
     assert rec["geometry"] and rec["support"] > 0
+    assert rec["address"]["form_subaddress"] == "form:cat"
+
+
+def test_hybrid_address_synonyms_and_homonyms():
+    """Адресация: вектор (под-адрес формы + чтения) и геометрия (адрес узла) в одном ответе."""
+    h = _hybrid()
+    a = h.address("cat")
+    assert a["form_subaddress"] == "form:cat"
+    assert a["readings"] and a["readings"][0]["form"] == "cat#1"
+    assert a["geometry"] and a["geometry"][0]["node"] == "cat"
+    assert a["geometry"][0]["address"][:len(a["geometry"][0]["node_address"])] == \
+        a["geometry"][0]["node_address"]                        # адрес = узел + под-адрес формы
 
 
 def test_sentence_memory_delegate():

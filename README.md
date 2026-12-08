@@ -272,7 +272,7 @@ RU — N 29296 / V 7521 / A 12896.
 **Тип — грубый фильтр полисемии**: `vector(word, type=...)` оставляет только смыслы нужного типа;
 `types(word)` / `senses_of_type(word, type)` — просмотр смыслов по типу.
 **Интеграция** (`src/hybrid_model.py`): `HybridModel` объединяет геометрию (`BerkovichModel`) и
-алгебру (`VectorModel`) — `explain(word)` даёт узлы дерева + тип/вектор одним ответом. `VectorModel`
+алгебру (`VectorModel`) — `explain(word)` даёт узлы дерева + тип/вектор + **адресацию** (`address`: под-адрес формы и чтения `слово#k`) одним ответом. `VectorModel`
 сохраняется/загружается **целиком** (`save`/`load`: слова+признаки+типы+память в одном файле).
 `place(word, type=...)` — тип как **грубый отбор** над геометрией: по умолчанию **boosting**
 (совпавшие типом кандидаты идут первыми), `filter=True` — только совпавшие. `HybridModel`
@@ -384,7 +384,7 @@ ok = cf.vector("00007846") + cf.feature_vector("male") == cf.vector("09624168") 
 print("|person| + |male| == |male person| :", ok)
 ```
 
-Тесты: `pytest -q` → **308 passed, 1 skipped**.
+Тесты: `pytest -q` → **309 passed, 1 skipped**.
 
 > Windows-консоль (cp1251) не печатает `Γ`/кириллицу из отчётов скриптов → задан
 > `PYTHONUTF8=1` в `.env` (подхватывается VS Code и отладкой). В своём терминале:
@@ -431,7 +431,7 @@ print("|person| + |male| == |male person| :", ok)
 | `addressing.py` | **Адресация слов**: под-адрес формы (синонимы) + порядковый номер смысла (омонимы): `AddressedVectors` (opt-in над `WordVectors`) и **`GeometricAddressing`** (под-адрес в `PadicTree`), `form_subaddress`/`subaddress_digits` |
 | `vector_scale.py` | **Масштабные агрегаты** векторного слоя (распределения `d_p`, `recall@1`) |
 | `vector_model.py` | **Фасад `VectorModel`**: один объект над слоем (слова → векторы → предложения → память `G`); фабрики из EN WordNet / RU RuWordNet |
-| `hybrid_model.py` | **Адаптер `HybridModel`**: геометрия (`BerkovichModel`) + алгебра (`VectorModel`) в одном доступе (`classify`/`vector`/`sentence`/`remember`/`explain`) |
+| `hybrid_model.py` | **Адаптер `HybridModel`**: геометрия (`BerkovichModel`) + алгебра (`VectorModel`) в одном доступе (`classify`/`vector`/`sentence`/`remember`/`explain`/`address`) |
 | `role_parser.py` | **Роли по частям речи**: токены → `{pred, agent, patient, …}` (SVO, type-driven) |
 | `role_dag.py` | **Ролевой DAG**: частичный порядок ролей, `role_set_distance` (валентность) |
 | `diff_basis.py` | **Базис дифференций Δ**: взаимовычислимость `v=u+Δ`/`v−Δ=u`; `reversibility_report`; `cluster_diffs` (D2 сжатие — быстрый co-occurrence); `compress_basis`/`compression_curve` (**D2b** сжатие в генераторы); `language_frame` (каркас выборки+признаки) |
