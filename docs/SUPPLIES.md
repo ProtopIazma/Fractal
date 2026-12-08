@@ -17,8 +17,9 @@ Git публикует **весь репозиторий целиком**. Сп�
 
 `code_version` (sha256 ядровых файлов) обязан **совпадать** у мастера и воркера — иначе `merge`
 откажет. Значит:
-* ядро (`berkovich_encoder/line/model`, `padic_object/base`, `parallel`, `tree_ops`, `fsutil`)
-  **нельзя урезать** у воркера — оно открыто;
+* ядро (состав `code_version`: `berkovich_encoder`, `berkovich_line`, `padic_object`, `padic_base`,
+  `berkovich_model`, `parallel`) **нельзя урезать** у воркера — оно открыто (`tree_ops`/`fsutil`
+  тоже нужны, но в `code_version` не входят);
 * скрыть получится только то, что воркеру не нужно: онтологию/`data/`, `scripts/`, `tests/`,
   мастер-CLI, отчёты оценки.
 
@@ -32,7 +33,8 @@ Git публикует **весь репозиторий целиком**. Сп�
 Скрипт:
 1. собирает wheel (`uv build`), кладёт его в `Master/dist/` и `Worker/dist/`;
 2. копирует `src/` в обе поставки («только для чтения»; править надо в корне!);
-3. генерирует `README.md`, `INSTALL.md`, `requirements.txt`, `ROLE.txt`, лаунчеры;
+3. генерирует `README.md`, `INSTALL.md`, `GUI.md`, `requirements.txt`, `ROLE.txt`, лаунчеры
+   (`GUI.md` — инструкция к окну роли; у мастера описана и подвкладка **«4. Адресация»**);
 4. **проверяет, что `code_version` совпал** — иначе завершается ошибкой (защита от рассинхрона).
 
 > `Master/` и `Worker/` — **генерируемые** (в `.gitignore`). Не редактируйте их `src/` вручную:
