@@ -1,14 +1,14 @@
 # ==============================================================================
 # ФАЙЛ: run_unilan.py
-# НАЗНАЧЕНИЕ: Сборка двуязычной модели unilan (EN↔RU) на общем базисе генераторов.
+# НАЗНАЧЕНИЕ: Сборка unilan — чисто понятийного слоя (концепты EN↔RU) + переводчиков + G.
 # Проект: p-адический ИИ — слова на p-адическом дереве Берковича.
 # Подробности — README.md §3, docs/SPEC_VECTORS.md.
 # ==============================================================================
-"""Сборка `unilan` (EN↔RU): дифференции обоих языков отображаются в ОБЩИЙ базис по ILI-offset.
+"""Сборка `unilan` — ЧИСТО ПОНЯТИЙНОГО слоя (концепты), языковых переводчиков и `G`.
 
-Эквиваленты (``dog``/``собака``) со-локализуются (один генератор ``ili:<offset>`` ⇒ один вектор);
-языколокальные части (``en:*``/``ru:*``) остаются различиями. Модель сохраняется как ``vector.json``
-(формат ``VectorModel``) — её можно открывать CLI ``fractal-ai vector-*``.
+`unilan` = концепты (общий ILI-ключ ``<pos>:<offset>`` -> общие генераторы; без поверхностных слов);
+`en`/`ru` — переводчики (``{слово: [концепт]}``); `G` строится НАД концептами (языкнонезависимо).
+Собирается и сохраняется в ``models/vector_unilan/unilan.json`` (формат ``UniLan``).
 
 Пример:  .\\.venv\\Scripts\\python.exe scripts\\run_unilan.py --limit 1500
 """
@@ -24,8 +24,8 @@ import numpy as np
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-from src.multipos import load_ruwordnet_multipos, load_wordnet_multipos  # noqa: E402
-from src.unilan import build_unilan                                     # noqa: E402
+from src.multipos import load_ruwordnet_multipos, load_wordnet_multipos   # noqa: E402
+from src.unilan import build_unilan_concepts                            # noqa: E402
 
 WNDIR = os.path.join(ROOT, "data", "wordnet")
 RUDB = os.path.join(ROOT, "data", "ruwordnet", "ruwordnet.db")
@@ -33,7 +33,7 @@ RUTAB = os.path.join(ROOT, "data", "omw-ru.tab")
 
 
 def _sample(onto, limit: int, seed: int, pos: str = None):
-    """Детерминированная подвыборка синсетов (+родители) — как ``language_frame``, но без признаков."""
+    """Детерминированная подвыборка синсетов (+родители). ``pos=None`` — все части речи."""
     alln = [n for n in onto.node_ids if not n.startswith("__")]
     if pos is not None:
         alln = [n for n in alln if (":" not in n) or n.split(":", 1)[0] == pos]
@@ -55,8 +55,6 @@ def main() -> int:
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--out", default=os.path.join(ROOT, "models", "vector_unilan"))
     ap.add_argument("--report", default=os.path.join(ROOT, "results", "vector", "unilan_report.txt"))
-    ap.add_argument("--shared-only", action="store_true",
-                    help="нормализовать базис: оставить только общие генераторы ili: (без en:/ru:)")
     args = ap.parse_args()
 
     if not os.path.exists(RUDB) or not os.path.exists(RUTAB):
@@ -68,12 +66,23 @@ def main() -> int:
     ids_en = _sample(en, args.limit, args.seed, pos=None)
     ids_ru = _sample(ru, args.limit, args.seed)
 
-    vm, stats = build_unilan(en, ru, RUTAB, ids_en, ids_ru, pos=None,
-                             shared_only=bool(args.shared_only))
+    ul, stats = build_unilan_concepts(en, ru, RUTAB, ids_en, ids_ru, pos=None)
     os.makedirs(args.out, exist_ok=True)
-    sha = vm.save(os.path.join(args.out, "vector.json"))
-    res = {"limit": args.limit, "seed": args.seed, "shared_only": bool(args.shared_only),
-           "info": vm.info(), "sha256": sha, **stats}
+    sha = ul.save(os.path.join(args.out, "unilan.json"))
+
+    samples = {}
+    for w in ("собака", "кошка", "человек", "мужской", "животное", "птица"):
+        tr = ul.translate(w, "ru", "en")
+        if tr:
+            samples[w] = tr
+
+    res = {"limit": args.limit, "seed": args.seed, "sha256": sha,
+           "n_concepts": stats["n_concepts"], "n_concepts_both": stats["n_concepts_both"],
+           "n_words_en": stats["n_words_en"], "n_words_ru": stats["n_words_ru"],
+           "n_ili_generators": stats["n_ili_generators"],
+           "frac_ru_translatable": stats["frac_ru_translatable"],
+           "frac_en_translatable": stats["frac_en_translatable"],
+           "samples_ru_en": samples}
     print(json.dumps(res, ensure_ascii=False, indent=2))
     os.makedirs(os.path.dirname(args.report), exist_ok=True)
     with open(args.report, "w", encoding="utf-8") as fh:

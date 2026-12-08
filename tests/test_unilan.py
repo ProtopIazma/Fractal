@@ -51,3 +51,21 @@ def test_unilan_local_only_stays_distinct(tmp_path):
     vm, stats = build_unilan(en, ru, _tab(tmp_path), ["n:00001740"], ["1-N"], pos=None)
     assert stats["full"]["n_anchors"] == 0
     assert vm.word_vector("male") != vm.word_vector("инакой")
+
+
+def test_unilan_concepts_translator_and_g(tmp_path):
+    """Слой концептов: переводчик ru->en через концепт; G строится над концептами."""
+    from src.unilan import build_unilan_concepts
+    en = _onto("en", "n:00001740", "male")
+    ru = _onto("ru", "1-N", "мужской")
+    ul, stats = build_unilan_concepts(en, ru, _tab(tmp_path), ["n:00001740"], ["1-N"], pos=None)
+    assert stats["n_concepts"] == 1 and stats["n_concepts_both"] == 1
+    # концепт = общий ILI-ключ; вектор — общие генераторы (без слов)
+    assert ul.concepts_of("мужской", "ru") == ["n:00001740"]
+    assert ul.concepts_of("male", "en") == ["n:00001740"]
+    assert ul.forms_of("n:00001740", "en") == ["male"]
+    assert ul.translate("мужской", "ru", "en") == ["male"]            # переводчик
+    assert ul.translate("male", "en", "ru") == ["мужской"]
+    # G над концептами: фраза из концептов кодируется
+    v = ul.encode({"agent": "n:00001740"})
+    assert v is not None and not v.is_zero()
