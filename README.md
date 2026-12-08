@@ -257,6 +257,13 @@ noun/verb/adj склеятся), его вектор — ОБЩИЕ генера
 мало** (мост ILI частичен: `cov_ru = 0.28`; согласуется с D4b/D5). Дальнейший рост (глобальный `G`,
 фразы) опирается на эти концепты.
 
+**Полный прогон** (`scripts\run_unilan.py --full` — ВСЕ WordNet/RuWordNet, без лимита): **117659
+концептов** (все синсеты EN; RU проецируются на них), **10363 двуязычных**; `n_ili_generators = 61581`;
+доля переводимых слов `frac_ru_translatable = 0.448`, `frac_en_translatable = 0.133` — много выше, чем
+на подвыборке (`0.043`): узким местом был **размер выборки**, а не метод. Полные языковые модели
+(геометрия, без лимита): `scripts\build_full_models.py --lang en|ru` (EN **117664** узла, RU **49717**).
+Для сборки на полных данных `fractal_features` ускорен (нижний регистр лексикона один раз; базис без O(N²)).
+
 **Многократный перевод туда-сюда — сходится, без бесконтрольного дрейфа.** `UniLan.roundtrip`
 = **объединение** переводов (монотонно, не убывает) ⇒ множество растёт до **кластера синонимов/полисемии**
 концепта и останавливается. На реальной модели (284 слова): сходятся **за ≤2 раунда** (все),
@@ -392,6 +399,9 @@ fractal-ai vector-sentence --model models\vector_ml --tokens "собака see c
 
 python scripts\run_diff_report.py --limit 1200 --out results\vector   # D1–D5: базис дифференций EN↔RU
 python scripts\run_unilan.py --limit 1200                            # unilan: концепты (EN↔RU) + переводчики + G
+python scripts\build_full_models.py --lang en                         # ПОЛНАЯ EN-модель (WordNet, ~117664 узла)
+python scripts\build_full_models.py --lang ru                         # ПОЛНАЯ RU-модель (RuWordNet, ~49717)
+python scripts\run_unilan.py --full                                  # ПОЛНЫЙ unilan (все концепты, ~2 мин)
 ```
 
 ```python
@@ -486,7 +496,8 @@ print("|person| + |male| == |male person| :", ok)
 | `run_feature_curve.py` | Кривая «размерность признаков (top-K) ↔ свойства/`recall@1`» |
 | `run_vector_demo.py` | Демо векторного слоя на реальных словах (слова → предложения → память) |
 | `run_diff_report.py` | **D1–D5**: прогон базиса дифференций EN↔RU (разложение, сжатие, якоря, композиция) → `results/vector/diff_report.txt` |
-| `run_unilan.py` | **unilan**: чисто понятийный слой (концепты EN↔RU + переводчики + `G`) → `models/vector_unilan/` + отчёт |
+| `run_unilan.py` | **unilan**: чисто понятийный слой (концепты EN↔RU + переводчики + `G`) → `models/vector_unilan/` + отчёт; `--full` — по всей онтологии |
+| `build_full_models.py` | **Полные языковые модели**: EN/RU из полных онтологий (без лимита) → `models/model_<lang>_full` |
 | `run_stage4_combine.py`/`run_stage4_recursive.py`/`run_stage4_invariants.py` | combine / рекурсия / инварианты |
 | `fetch_*.py` | Скачивание WordNet / RuWordNet / OMW / RU-OMW |
 
@@ -505,6 +516,8 @@ print("|person| + |male| == |male person| :", ok)
 | `models/model_ru/` | RU-модель (RuWordNet, корень `144174-N` «животное», 451 узел → 452 после слияния) |
 | `models/model_unilan/` | **двуязычная**: EN-дерево (`animal`, 1000 узлов) + леммы OMW/RU-OMW, `lang="multi"` |
 | `models/vector_unilan/` | **слой `unilan`**: `unilan.json` — концепты (общий ILI-ключ) + переводчики (`scripts\run_unilan.py`); генерируется, в git не версионируется |
+| `models/model_en_full/` | **полная EN-модель** (WordNet, 117664 узла; `scripts\build_full_models.py`); генерируется, не версионируется |
+| `models/model_ru_full/` | **полная RU-модель** (RuWordNet, 49717 узлов); генерируется, не версионируется |
 
 Собрать/пересобрать двуязычную модель (EN-дерево + леммы ita/fra/nld/pol + RU):
 

@@ -27,6 +27,7 @@ htmlcov/
 # (учебная demo-модель models/model_en остаётся в репозитории)
 models/_*
 models/vector_*/
+models/*_full/
 results/
 runs/
 *.log

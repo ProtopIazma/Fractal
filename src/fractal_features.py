@@ -28,15 +28,19 @@ from src.semantic_vectors import tokens
 __all__ = ["FeatureBasis", "ConceptFeatures", "own_features", "concept_feature_sets", "cap_features"]
 
 
-def own_features(texts: Iterable[str], lexicon: Set[str]) -> Set[str]:
-    """Собственные признаки: слова из ``lexicon``, встречающиеся в ``texts`` (леммы/глоссы)."""
-    lex = {str(w).lower() for w in lexicon}
+def _own_features_lowered(texts: Iterable[str], lex: Set[str]) -> Set[str]:
+    """Собственные признаки, когда лексикон УЖЕ в нижнем регистре (без пересборки множества)."""
     out: Set[str] = set()
     for text in texts:
         for tok in tokens(text):
             if tok in lex:
                 out.add(tok)
     return out
+
+
+def own_features(texts: Iterable[str], lexicon: Set[str]) -> Set[str]:
+    """Собственные признаки: слова из ``lexicon``, встречающиеся в ``texts`` (леммы/глоссы)."""
+    return _own_features_lowered(texts, {str(w).lower() for w in lexicon})
 
 
 def cap_features(feature_sets: Dict[str, Iterable[str]], max_features: int):
@@ -85,7 +89,7 @@ def concept_feature_sets(ontology, concept_ids: Sequence[str], lexicon: Iterable
         gloss = ontology.glosses.get(cid, "")
         if gloss:
             texts.append(gloss)
-        return own_features(texts, lex)
+        return _own_features_lowered(texts, lex)
 
     def feats(cid: str, stack: FrozenSet[str]) -> Set[str]:
         if cid in memo:
@@ -140,9 +144,11 @@ class ConceptFeatures:
         self.feature_sets = {str(c): tuple(dict.fromkeys(str(f) for f in fs))
                              for c, fs in feature_sets.items()}
         ordered: List[str] = []
+        seen: Set[str] = set()
         for fs in self.feature_sets.values():
             for f in fs:
-                if f not in ordered:
+                if f not in seen:
+                    seen.add(f)
                     ordered.append(f)
         self.basis = FeatureBasis(ordered, q=q, mode=mode)
 

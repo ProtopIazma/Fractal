@@ -53,6 +53,7 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--limit", type=int, default=1500)
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--full", action="store_true", help="ВСЕ узлы онтологии (без подвыборки)")
     ap.add_argument("--out", default=os.path.join(ROOT, "models", "vector_unilan"))
     ap.add_argument("--report", default=os.path.join(ROOT, "results", "vector", "unilan_report.txt"))
     args = ap.parse_args()
@@ -63,8 +64,12 @@ def main() -> int:
 
     en = load_wordnet_multipos(WNDIR)
     ru = load_ruwordnet_multipos(RUDB)
-    ids_en = _sample(en, args.limit, args.seed, pos=None)
-    ids_ru = _sample(ru, args.limit, args.seed)
+    if args.full:
+        ids_en = [n for n in en.node_ids if not n.startswith("__")]
+        ids_ru = [n for n in ru.node_ids if not n.startswith("__")]
+    else:
+        ids_en = _sample(en, args.limit, args.seed, pos=None)
+        ids_ru = _sample(ru, args.limit, args.seed)
 
     ul, stats = build_unilan_concepts(en, ru, RUTAB, ids_en, ids_ru, pos=None)
     os.makedirs(args.out, exist_ok=True)
