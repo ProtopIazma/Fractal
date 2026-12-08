@@ -233,6 +233,15 @@ EN↔RU не определена. Апробация D1–D5 (разложен�
 способности**; остаток требует не корреляции, а генеративного/MDL-механизма. Кривая «сжатие ↔
 различимость» печатается в `diff_report.txt` (`D2b_*`).
 
+**Адресация форм (синонимы/омонимы, `src/addressing.py`).** Надстройка над «слова→векторы»
+(**opt-in**, `AddressedVectors`): **синонимы** (леммы одного синсета) получают **под-адрес формы** —
+отдельный МЛАДШИЙ разряд `form:<лемма>`; адрес значения (старшие разряды) общий, поэтому синонимы
+остаются **близкими, но различимыми** (было — слиты, `v_q = dim`); **омоним** нумеруется: чтения
+`слово#1`, `слово#2`, … получают адрес своего смысла. Пример (WordNet, `dog`/`domestic dog`/
+`canis familiaris` и 10 смыслов `bank`): у синонимов различие переезжает в младшие разряды
+(`v_q = 250/241` из 271), у разных смыслов — в старшие (`bank#1` vs `bank#2`: `v_q = 2`).
+Функции: `form_subaddress`, `subaddress_digits` (числовой под-адрес), `readings`/`vector("слово#k")`.
+
 **Глобальный вектор `G`.** Безпотерянная фрактальная грамматика с указателями (`src/global_vector.py`):
 `G` — растущий словарь форм; форма рекурсивна (`s`-слот / `p`-фраза / `R`-указатель); `encode`
 сжимает форму в программу указателей, `record` пополняет словарь, `decode` разворачивает,
@@ -369,7 +378,7 @@ ok = cf.vector("00007846") + cf.feature_vector("male") == cf.vector("09624168") 
 print("|person| + |male| == |male person| :", ok)
 ```
 
-Тесты: `pytest -q` → **303 passed, 1 skipped**.
+Тесты: `pytest -q` → **306 passed, 1 skipped**.
 
 > Windows-консоль (cp1251) не печатает `Γ`/кириллицу из отчётов скриптов → задан
 > `PYTHONUTF8=1` в `.env` (подхватывается VS Code и отладкой). В своём терминале:
@@ -413,6 +422,7 @@ print("|person| + |male| == |male person| :", ok)
 | `vector_eval.py` | **Proxy-оценка** векторного слоя (синонимы/гиперонимы/несвязанные, роли/актив-пассив/мешок, сжатие `G`) |
 | `fractal_memory.py` | **Ассоциативная память фраз**: запись в `G` + чтение — `recall` (по ролям запроса) и `recall_superposition` (мешок, коллизия ролей) |
 | `word_vectors.py` | **Слова → векторы**: лемма → синсет(ы) → признаки+тип → `FractalVector`; фабрики из EN WordNet / RU RuWordNet |
+| `addressing.py` | **Адресация слов**: под-адрес формы (синонимы) + порядковый номер смысла (омонимы): `AddressedVectors` (opt-in над `WordVectors`), `form_subaddress`/`subaddress_digits` |
 | `vector_scale.py` | **Масштабные агрегаты** векторного слоя (распределения `d_p`, `recall@1`) |
 | `vector_model.py` | **Фасад `VectorModel`**: один объект над слоем (слова → векторы → предложения → память `G`); фабрики из EN WordNet / RU RuWordNet |
 | `hybrid_model.py` | **Адаптер `HybridModel`**: геометрия (`BerkovichModel`) + алгебра (`VectorModel`) в одном доступе (`classify`/`vector`/`sentence`/`remember`/`explain`) |
@@ -457,7 +467,7 @@ print("|person| + |male| == |male person| :", ok)
 (`test_fractal_vector`, `test_fractal_features`, `test_phrase_vector`, `test_global_vector`,
 `test_multipos`, `test_vector_eval`, `test_fractal_memory`, `test_word_vectors`, `test_vector_scale`,
 `test_vector_model`, `test_hybrid_model`, `test_role_parser`, `test_cli_vector`, `test_role_dag`,
-`test_diff_basis`, `test_cross_align`).
+`test_diff_basis`, `test_cross_align`, `test_addressing`).
 
 ### `models/`
 | Каталог | Что это |

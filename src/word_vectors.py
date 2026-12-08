@@ -76,6 +76,10 @@ class WordVectors:
         return [s for s in self._senses.get(w, [])
                 if _node_type(self.ontology, s) == type_name]
 
+    def sense_features(self, sense_id: str):
+        """Признаки СИНСЕТА (для адресации смыслов омонима; см. ``src/addressing.py``)."""
+        return tuple(sorted(self._id_feats.get(str(sense_id), ())))
+
     def types(self, word: str) -> List[str]:
         """Множество типов смыслов слова (``entity``/``action``/…)."""
         w = str(word).strip().lower()
