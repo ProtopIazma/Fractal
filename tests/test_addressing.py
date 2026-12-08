@@ -52,3 +52,34 @@ def test_subaddress_digits_deterministic():
     d = subaddress_digits("cat", 47, 3)
     assert d == subaddress_digits("cat", 47, 3)
     assert len(d) == 3 and all(0 <= x < 47 for x in d)
+
+
+def _geo():
+    from src.addressing import GeometricAddressing
+    from src.ontology_io import Ontology
+    from src.padic_object import build_padic_tree
+    onto = Ontology(name="geo", node_ids=("n1", "n2", "n3"),
+                    labels={"n1": ("cat", "feline"), "n2": ("bank",), "n3": ("bank",)},
+                    parents={})
+    return GeometricAddressing(build_padic_tree(onto, q=11))
+
+
+def test_geometric_addressing_synonyms_and_homonyms():
+    ga = _geo()
+    # --- синонимы: один узел, разные под-адреса формы (младшие разряды) ---
+    r = ga.readings("cat")
+    assert len(r) == 1 and r[0]["node"] == "n1" and r[0]["ordinal"] == 1
+    a_cat = ga.address_of("n1", "cat")
+    a_fel = ga.address_of("n1", "feline")
+    assert a_cat != a_fel
+    assert a_cat[:len(ga.node_address("n1"))] == a_fel[:len(ga.node_address("n1"))]  # общий адрес значения
+    d_syn = ga.dp(a_cat, a_fel)
+    d_other = ga.dp(a_cat, ga.address_of("n2", "bank"))
+    assert d_syn > 0.0 and d_syn < d_other          # близки, но различимы
+    # --- омонимы: номер смысла; у каждого чтения — адрес его узла ---
+    rb = ga.readings("bank")
+    assert [x["ordinal"] for x in rb] == [1, 2]
+    assert rb[0]["node"] != rb[1]["node"]
+    assert rb[0]["address"] != rb[1]["address"]
+    assert ga.dp(rb[0]["address"], rb[1]["address"]) > 0.0
+    assert ga.node_address(rb[0]["node"]) != ga.node_address(rb[1]["node"])

@@ -30,7 +30,8 @@ from typing import Dict, List, Tuple
 
 from src.fractal_features import FeatureBasis
 
-__all__ = ["AddressedVectors", "form_subaddress", "subaddress_digits"]
+__all__ = ["AddressedVectors", "form_subaddress", "subaddress_digits",
+           "GeometricAddressing"]
 
 
 def form_subaddress(lemma) -> str:
@@ -113,3 +114,79 @@ class AddressedVectors:
     def distance(self, a: str, b: str) -> float:
         """Ультраметрика чтения между адресами ``a`` и ``b`` (напр. ``\"cat\"`` vs ``\"feline\"``)."""
         return self.vector(a).distance(self.vector(b))
+
+
+# ------------------------------------------------------------------------------
+# Геометрическая адресация: адрес = путь на p-адическом дереве + под-адрес формы.
+# ------------------------------------------------------------------------------
+
+def _norm(lemma) -> str:
+    return str(lemma).strip().lower().replace("_", " ")
+
+
+def _base_digits(n: int, q: int) -> Tuple[int, ...]:
+    """Цифры ``n`` в базе ``q`` (старшая первой); ``0 -> (0,)``."""
+    n, q = int(n), int(q)
+    if n <= 0:
+        return (0,)
+    ds: List[int] = []
+    while n:
+        n, r = divmod(n, q)
+        ds.append(r)
+    return tuple(reversed(ds))
+
+
+class GeometricAddressing:
+    """Адресация на p-адическом дереве (``PadicTree``): под-адрес формы + номер смысла.
+
+    * адрес узла = ``tree.address(i)`` (путь индексов детей от корня);
+    * **под-адрес формы** синонима = цифры (в базе ``q``) его позиции среди лемм синсета —
+      приписываются к адресу узла ⇒ синонимы делят адрес значения и различаются МЛАДШИМИ разрядами;
+    * **омоним** нумеруется: чтения ``слово#k`` ⇒ адрес k-го смысла (+ под-адрес формы).
+    """
+
+    def __init__(self, tree):
+        self.tree = tree
+        self._idx = tree.index()
+
+    @classmethod
+    def from_model(cls, model) -> "GeometricAddressing":
+        """Адресация поверх обученной модели (``model.tree`` — ``PadicTree``)."""
+        return cls(model.tree)
+
+    def node_address(self, node_id: str) -> Tuple[int, ...]:
+        return self.tree.address(self._idx[str(node_id)])
+
+    def form_digits(self, lemma, lemmas) -> Tuple[int, ...]:
+        """Под-адрес формы: цифры позиции леммы среди лемм синсета (в базе ``q``)."""
+        w = _norm(lemma)
+        lems = [_norm(l) for l in lemmas]
+        i = lems.index(w) if w in lems else 0
+        return _base_digits(i, self.tree.q)
+
+    def address_of(self, node_id: str, lemma) -> Tuple[int, ...]:
+        """Полный адрес формы: адрес узла (значение) ++ под-адрес формы."""
+        return self.node_address(node_id) + self.form_digits(lemma, self.tree.labels.get(str(node_id), ()))
+
+    def readings(self, word: str) -> List[Dict]:
+        """Чтения слова: для каждого синсета (по порядку узлов) — ``{ordinal, node, address}``."""
+        w = _norm(word)
+        out: List[Dict] = []
+        for node_id in self.tree.ids:
+            lems = self.tree.labels.get(node_id, ())
+            if any(_norm(l) == w for l in lems):
+                na = self.node_address(node_id)
+                fd = self.form_digits(w, lems)
+                out.append({"ordinal": len(out) + 1, "node": node_id,
+                            "node_address": na, "form_digits": fd, "address": na + fd})
+        return out
+
+    def dp(self, addr_a, addr_b) -> float:
+        """Ультраметрика между адресами-кортежами: ``q ** (-lca_depth)``; 0 при совпадении."""
+        a, b = tuple(addr_a), tuple(addr_b)
+        k = 0
+        while k < len(a) and k < len(b) and a[k] == b[k]:
+            k += 1
+        if k == len(a) == len(b):
+            return 0.0
+        return float(self.tree.q ** (-k))

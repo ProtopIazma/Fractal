@@ -241,6 +241,10 @@ EN↔RU не определена. Апробация D1–D5 (разложен�
 `canis familiaris` и 10 смыслов `bank`): у синонимов различие переезжает в младшие разряды
 (`v_q = 250/241` из 271), у разных смыслов — в старшие (`bank#1` vs `bank#2`: `v_q = 2`).
 Функции: `form_subaddress`, `subaddress_digits` (числовой под-адрес), `readings`/`vector("слово#k")`.
+В **геометрии** то же даёт `GeometricAddressing` (над `PadicTree`): под-адрес формы приписывается к
+адресу узла синсета (`address_of`) — `dog`/`domestic dog`/`canis familiaris` получают адреса
+`…[1,0,0]`/`…[1,0,1]`/`…[1,0,2]` (общий префикс значения, разные младшие разряды, `d_p = q⁻²`);
+`readings("bank")` → нумерованные `bank#1…bank#10` с адресами своих узлов (`dp = 1.0`).
 
 **Глобальный вектор `G`.** Безпотерянная фрактальная грамматика с указателями (`src/global_vector.py`):
 `G` — растущий словарь форм; форма рекурсивна (`s`-слот / `p`-фраза / `R`-указатель); `encode`
@@ -378,7 +382,7 @@ ok = cf.vector("00007846") + cf.feature_vector("male") == cf.vector("09624168") 
 print("|person| + |male| == |male person| :", ok)
 ```
 
-Тесты: `pytest -q` → **306 passed, 1 skipped**.
+Тесты: `pytest -q` → **307 passed, 1 skipped**.
 
 > Windows-консоль (cp1251) не печатает `Γ`/кириллицу из отчётов скриптов → задан
 > `PYTHONUTF8=1` в `.env` (подхватывается VS Code и отладкой). В своём терминале:
@@ -422,7 +426,7 @@ print("|person| + |male| == |male person| :", ok)
 | `vector_eval.py` | **Proxy-оценка** векторного слоя (синонимы/гиперонимы/несвязанные, роли/актив-пассив/мешок, сжатие `G`) |
 | `fractal_memory.py` | **Ассоциативная память фраз**: запись в `G` + чтение — `recall` (по ролям запроса) и `recall_superposition` (мешок, коллизия ролей) |
 | `word_vectors.py` | **Слова → векторы**: лемма → синсет(ы) → признаки+тип → `FractalVector`; фабрики из EN WordNet / RU RuWordNet |
-| `addressing.py` | **Адресация слов**: под-адрес формы (синонимы) + порядковый номер смысла (омонимы): `AddressedVectors` (opt-in над `WordVectors`), `form_subaddress`/`subaddress_digits` |
+| `addressing.py` | **Адресация слов**: под-адрес формы (синонимы) + порядковый номер смысла (омонимы): `AddressedVectors` (opt-in над `WordVectors`) и **`GeometricAddressing`** (под-адрес в `PadicTree`), `form_subaddress`/`subaddress_digits` |
 | `vector_scale.py` | **Масштабные агрегаты** векторного слоя (распределения `d_p`, `recall@1`) |
 | `vector_model.py` | **Фасад `VectorModel`**: один объект над слоем (слова → векторы → предложения → память `G`); фабрики из EN WordNet / RU RuWordNet |
 | `hybrid_model.py` | **Адаптер `HybridModel`**: геометрия (`BerkovichModel`) + алгебра (`VectorModel`) в одном доступе (`classify`/`vector`/`sentence`/`remember`/`explain`) |
