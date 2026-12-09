@@ -274,6 +274,12 @@ noun/verb/adj склеятся), его вектор — ОБЩИЕ генера
 **подготовлены** к воркерам, малые/средние части учатся быстро; для равномерности нужно избегать длинных
 цепочек. `parallel.py` входит в `code_version`, поэтому правила нарезки менять нельзя.
 
+**Нарезка ПО частям речи** (`scripts\prepare_workers_pos.py --lang en|ru --k N`) режет каждое типовое
+поддерево ОТДЕЛЬНО (`__type_entity/action/property/manner__`): **action/property/manner** получаются
+**ровно** (EN: action 5×2754, property 6×3027; RU: action 3×2135, property 5×2580), а перекос остаётся
+только в **entity** (крупнейшая POS — там и живёт неразделяемая цепочка: EN 36060, RU 16608).
+Каталоги частей: `work_<lang>_<type>/` (+ манифест). Это самый ровный из доступных разрезов.
+
 **Многократный перевод туда-сюда — сходится, без бесконтрольного дрейфа.** `UniLan.roundtrip`
 = **объединение** переводов (монотонно, не убывает) ⇒ множество растёт до **кластера синонимов/полисемии**
 концепта и останавливается. На реальной модели (284 слова): сходятся **за ≤2 раунда** (все),
@@ -414,6 +420,8 @@ python scripts\build_full_models.py --lang ru                         # ПОЛН
 python scripts\run_unilan.py --full                                  # ПОЛНЫЙ unilan (все концепты, ~2 мин)
 python scripts\prepare_workers.py --lang en --k 20                    # нарезать ПОЛНУЮ модель на части для воркеров
 python scripts\prepare_workers.py --lang ru --k 20                    #   (+ манифест; затем train-part / merge)
+python scripts\prepare_workers_pos.py --lang en --k 40                # нарезка ПО ЧАСТЯМ РЕЧИ (ровнее)
+python scripts\prepare_workers_pos.py --lang ru --k 20
 ```
 
 ```python
@@ -511,6 +519,7 @@ print("|person| + |male| == |male person| :", ok)
 | `run_unilan.py` | **unilan**: чисто понятийный слой (концепты EN↔RU + переводчики + `G`) → `models/vector_unilan/` + отчёт; `--full` — по всей онтологии |
 | `build_full_models.py` | **Полные языковые модели**: EN/RU из полных онтологий (без лимита) → `models/model_<lang>_full` |
 | `prepare_workers.py` | **Подготовка к воркерам**: `hierarchical_split` полной модели → `work_<lang>_full/part_*` + манифест |
+| `prepare_workers_pos.py` | **Нарезка по частям речи**: каждое типовое поддерево отдельно → `work_<lang>_<type>/` |
 | `run_stage4_combine.py`/`run_stage4_recursive.py`/`run_stage4_invariants.py` | combine / рекурсия / инварианты |
 | `fetch_*.py` | Скачивание WordNet / RuWordNet / OMW / RU-OMW |
 
